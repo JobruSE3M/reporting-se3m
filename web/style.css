@@ -117,7 +117,7 @@ table.dt th{background:#f3f5f7;color:#4b5563}
 .kv{color:var(--kpi)}
 #clientSel{max-width:260px}
 /* plannings */
-.plan .plt{border-collapse:collapse;width:100%;table-layout:auto}.plan .plt td,.plan .plt th{line-height:1.1}
+.plan .plt{border-collapse:collapse;width:100%;table-layout:auto}.plan .plt td,.plan .plt th{line-height:1.1;padding-left:0;padding-right:0}.plan .plt td:first-child,.plan .plt th:first-child{padding-left:6px}
 .plg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px}.plg span{padding:1px 8px;border-radius:4px;font-weight:600;white-space:nowrap}
 /* repères d'alignement */
 .guide{position:absolute;pointer-events:none;z-index:50;background:#e31222aa}

@@ -478,10 +478,12 @@
       if (mode === 'period' && P) lo = new Date(P.from + 'T12:00:00'), hi = to;
       const lo7 = new Date(lo); lo7.setDate(lo7.getDate() - 6);
       const wk = all.filter(w => w.start >= lo7 && w.start <= hi);
+      const colw = (b.w - 40 - 175) / Math.max(1, wk.length), fsS = Math.max(6, Math.min(b.fontSize || 11, Math.floor(colw / 2.05)));
+      body.firstElementChild && (body.dataset.fs = fsS);
       const groups = []; wk.forEach(w => { const mi = w.start.getMonth(); if (groups.length && groups[groups.length - 1].m === mi) groups[groups.length - 1].n++; else groups.push({ m: mi, n: 1 }); });
-      head = `<tr><th rowspan="2" style="${th}min-width:200px;text-align:left;padding-left:6px">Sous-traitant</th>` + groups.map(g2 => `<th colspan="${g2.n}" style="${th}">${MOIS_C[g2.m]}</th>`).join('') + '</tr><tr>' + wk.map(w => `<th style="${th}">S${w.num}</th>`).join('') + '</tr>';
+      head = `<tr><th rowspan="2" style="${th}min-width:170px;text-align:left;padding-left:6px">Sous-traitant</th>` + groups.map(g2 => `<th colspan="${g2.n}" style="${th}">${MOIS_C[g2.m]}</th>`).join('') + '</tr><tr>' + wk.map(w => `<th style="${th}">S${w.num}</th>`).join('') + '</tr>';
       names.forEach((n, i) => { rows += `<tr style="height:${rowH}px">${lab(n)}` + wk.map(w => { const c = cells[`${i}_${y}_S${w.num}`], k = SST_CODES[c]; if (k) used.add(c); return `<td style="text-align:center;font-weight:700;border:1px solid #e5e5e5;${k ? `background:${k[1]};color:${k[2]}` : ''}">${c ? esc(c) : ''}</td>`; }).join('') + '</tr>'; });
-      body.innerHTML = `<div style="font-size:${fs}px">${planLegend(SST_CODES)}<div style="font-weight:600;margin:2px 0">${esc(key)} — ${y}</div><table class="plt">${head}${rows}</table></div>`;
+      body.innerHTML = `<div style="font-size:${fsS}px">${planLegend(SST_CODES)}<div style="font-weight:600;margin:2px 0">${esc(key)} — ${y}</div><table class="plt">${head}${rows}</table></div>`;
     }
   }
 
