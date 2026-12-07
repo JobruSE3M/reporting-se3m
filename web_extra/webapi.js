@@ -315,7 +315,8 @@
       if ((await role()) !== 'admin') throw new Error('Seuls les administrateurs peuvent modifier les configs');
       if (method === 'PUT') {
         const packed = await pack(o.body); if (packed.length > 60000) throw new Error('Config trop volumineuse pour SharePoint (> 60 000 caractères compressés)');
-        const fields = { Json: packed, DateMaj: nowIso(), Auteur: st.acc.username };
+        let fields = { Json: packed, DateMaj: nowIso(), Auteur: st.acc.username };
+        try { const have = new Set((await columns(L_CONF)).map(c => c.name)); fields = Object.fromEntries(Object.entries(fields).filter(([k]) => have.has(k))); } catch (e) { /* colonnes illisibles : on tente tout */ }
         if (found) await req('PATCH', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}/fields`, fields);
         else await req('POST', `/sites/${await siteId()}/lists/${lid}/items`, { fields: { Title: name, ...fields } });
         return { ok: true, sp: 'SharePoint : config ' + (found ? 'mise à jour' : 'créée') };
