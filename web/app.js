@@ -782,6 +782,7 @@
       R.append(det('Période', true, h('div', { class: 'hint' }, P0 ? `Page : ${Studio.frD(P0.from)} → ${Studio.frD(P0.to)}` : 'Page : toutes les données'),
         h('button', { onclick: () => select(null) }, '📅 Modifier la période de la page'),
         F('Période de CE bloc', selectEl(b, 'timeMode', [['', 'Celle de la page'], ['cumul', 'Cumul (depuis le début de cumul)'], ['all', 'Toutes les données'], ['custom', 'Personnalisée pour ce bloc']], re, '')),
+        b.timeMode === 'cumul' && P0 ? h('div', { class: 'hint' }, `Cumul : ${Studio.frD(P0.cumFrom)} → ${Studio.frD(P0.to)} (début modifiable : clique dans le vide, panneau « Période du rapport »)`) : '',
         b.timeMode === 'custom' ? h('div', { class: 'row' }, F('Du', h('input', { type: 'date', value: b.timeFrom || '', onchange: e => { b.timeFrom = e.target.value; up(); } })), F('Au', h('input', { type: 'date', value: b.timeTo || '', onchange: e => { b.timeTo = e.target.value; up(); } }))) : '',
         F('Colonne de date utilisée', selectEl(b, 'timeCol', [['', '— auto —'], ...cols.filter(c => c.type === 'date').map(colLabel)], up, ''))));
       R.append(det('Filtres', true, filtersUI(b, cols, up, t)));
