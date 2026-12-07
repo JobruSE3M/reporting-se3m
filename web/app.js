@@ -706,7 +706,9 @@
       R.append(F('Type de graphique', selectEl(b, 'kind', [['xy', 'Courbes / barres / aires / points'], ['pie', 'Camembert / donut'], ['gauge', 'Jauge']], re, 'xy')));
       if (b.kind === 'pie') {
         R.append(F('Catégorie', selectEl(b, 'cat', colOpts(cols), up)), F('Valeur (vide = nombre de lignes)', selectEl(b, 'val', colOpts(cols, ['numeric']), up)),
-          F('Agrégat', selectEl(b, 'agg', AGG, up, 'sum')), chk(b, 'donut', 'Donut (trou au centre)', up, true), F('Top N (reste = « Autres »)', numI(b, 'topN', '', up)), chk(b, 'showValues', 'Étiquettes', up, true), F('Taille des étiquettes', numI(b, 'labelSize', '12', up)));
+          F('Agrégat', selectEl(b, 'agg', AGG, up, 'sum')), chk(b, 'donut', 'Donut (trou au centre)', up, true), F('Top N (reste = « Autres »)', numI(b, 'topN', '', up)), chk(b, 'showValues', 'Étiquettes', up, true), F('Taille des étiquettes', numI(b, 'labelSize', '12', up)),
+          F('Contenu de l\'étiquette', selectEl(b, 'pieLabel', [['', 'Nom + %'], ['pct', '% seul'], ['val', 'Valeur seule'], ['name', 'Nom seul'], ['nameval', 'Nom + valeur'], ['valpct', 'Valeur + %'], ['all', 'Nom + valeur (%)']], up, '')),
+          F('Format de la valeur', selectEl(b, 'labelFmt', [['', 'Comme le graphique'], ...FMT], up, '')), F('Unité de la valeur (- = aucune)', txt(b, 'labelUnit', 'ex. h, €', up)));
       } else if (b.kind === 'gauge') {
         R.append(F('Valeur', selectEl(b, 'val', colOpts(cols, ['numeric']), up)), F('Agrégat', selectEl(b, 'agg', AGG, up, 'sum')),
           h('div', { class: 'row' }, F('Min', numI(b, 'min', '0', up)), F('Max', numI(b, 'max', '100', up))), F('Couleur', color(b, 'color', up)), F('Unité', txt(b, 'unit', 'ex. kWh', up)));

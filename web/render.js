@@ -404,7 +404,10 @@
       tooltip: { trigger: 'item', valueFormatter: v => fmtNum(v, b) },
       __meta: { col: b.cat, gran: b.gran || '', pie: true },
       series: [{ type: 'pie', radius: b.donut === false ? [0, '70%'] : ['45%', '70%'], center: ['50%', b.legendPos === 'bottom' ? '45%' : '52%'], data,
-        label: { show: b.showValues !== false, fontSize: b.labelSize || undefined, formatter: '{b}\n{d} %' }, itemStyle: { borderColor: '#fff', borderWidth: 2 } }] };
+        label: { show: b.showValues !== false, fontSize: b.labelSize || undefined, formatter: p => {
+          const pc = (Math.round(p.percent * 10) / 10).toLocaleString('fr-FR') + ' %', va = fmtNum(p.value, { format: b.labelFmt || b.format, unit: b.labelUnit === '-' ? '' : (b.labelUnit || b.unit || '') });
+          switch (b.pieLabel) { case 'name': return p.name; case 'val': return va; case 'pct': return pc; case 'nameval': return p.name + '\n' + va; case 'valpct': return va + '\n' + pc; case 'all': return p.name + '\n' + va + ' (' + pc + ')'; default: return p.name + '\n' + pc; }
+        } }, itemStyle: { borderColor: '#fff', borderWidth: 2 } }] };
   }
   function gaugeOption(b, t, ctx) {
     if (b.val && !(b.val in t.columns)) return null;
