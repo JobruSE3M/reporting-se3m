@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio de reporting – SE3M</title><link rel="icon" type="image/png" href="favicon.png"><link rel="shortcut icon" href="favicon.ico"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="app">
+  <div id="bar">
+    <img class="logo" src="logo_se3m.png" alt="SE3M"><span class="sep"></span>
+    <button data-add="chart">+ Graphique</button><button data-add="kpi">+ KPI</button>
+    <button data-add="table">+ Tableau</button><button data-add="text">+ Texte</button><button data-add="image">+ Image</button><button data-add="comment">+ Commentaire</button><button data-add="period">+ Dates rapport</button><button data-add="plan">+ Planning</button><button data-add="sst">+ Planning SST</button>
+    <span id="perio" style="display:flex;gap:6px;align-items:center;margin-left:12px"></span>
+    <span class="sp"></span>
+    <select id="clientSel" style="display:none" title="Rapport"></select><button id="gmaoBtn" onclick="window.open('/envoi.html','_blank')" title="Envoyer des exports NouvelAtrium vers SharePoint">📤 Envoi GMAO</button><button id="spBtn" title="Connexion SharePoint">🔌 SharePoint</button>
+    <button id="undo" title="Annuler (Ctrl+Z)">↶</button><button id="redo" title="Rétablir (Ctrl+Y)">↷</button>
+    <span class="sep"></span><button id="addPage">+ Page</button><button id="delPage" class="dng">Suppr. page</button>
+    <button id="prev">Aperçu</button>
+    <button id="pdf">Export PDF</button><button id="html">Export HTML</button>
+    <button id="save" class="pri">Enregistrer</button>
+  </div>
+  <div id="left"></div>
+  <div id="stage"></div>
+  <div id="right"></div>
+</div>
+<script src="vendor/echarts.min.js"></script>
+<script src="render.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="config.js"></script><script src="webapi.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,357 @@
+/* Version web du studio : remplace le serveur Python. Connexion Microsoft (MSAL navigateur) + Microsoft Graph + lecture Excel/CSV (SheetJS).
+   Expose window.StudioAPI(path, opts) avec les mêmes routes/réponses que server/app.py. */
+(function () {
+  const C = window.STUDIO_WEB_CONFIG;
+  window.WEB_API = true;
+  const SCOPES = ['Sites.ReadWrite.All', 'User.Read'];
+  const L_CONF = 'GS_StudioConfigs', L_COMM = 'GS_StudioComments', L_USERS = 'GS_Users';
+  const st = { acc: null, site: null, lists: {}, role: null, roleT: 0, user: '', data: {}, up: {}, plans: null, plansT: 0, sites: null, sitesT: 0 };
+  let msalApp = null;
+
+  /* ---------- connexion ---------- */
+  const ready = (async () => {
+    if (!window.msal) throw new Error('Bibliothèque de connexion Microsoft non chargée (réseau ?)');
+    msalApp = new msal.PublicClientApplication({
+      auth: { clientId: C.clientId, authority: 'https://login.microsoftonline.com/' + C.tenantId, redirectUri: location.origin + location.pathname },
+      cache: { cacheLocation: 'localStorage' }
+    });
+    await msalApp.initialize();
+    try { await msalApp.handleRedirectPromise(); } catch (e) { }
+    st.acc = msalApp.getAllAccounts()[0] || null;
+    if (st.acc) msalApp.setActiveAccount(st.acc);
+  })();
+
+  async function token() {
+    await ready;
+    if (!st.acc) throw new Error('Non connecté : clique sur « SharePoint »');
+    try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: st.acc })).accessToken; }
+    catch (e) { return (await msalApp.acquireTokenPopup({ scopes: SCOPES, account: st.acc })).accessToken; }
+  }
+  async function login() {
+    await ready;
+    const r = await msalApp.loginPopup({ scopes: SCOPES, prompt: 'select_account' });
+    st.acc = r.account; msalApp.setActiveAccount(st.acc); st.role = null; st.lists = {}; st.site = null;
+    return { ok: true };
+  }
+  async function logout() {
+    await ready;
+    const a = st.acc; st.acc = null; st.role = null;
+    try { await msalApp.logoutPopup({ account: a, postLogoutRedirectUri: location.origin + location.pathname }); } catch (e) { }
+    location.reload();
+  }
+
+  /* ---------- Graph ---------- */
+  async function req(method, url, body, tries) {
+    const tk = await token();
+    const full = url.startsWith('http') ? url : C.graphBase + url;
+    const r = await fetch(full, { method, headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if ((r.status === 429 || r.status === 503) && (tries || 0) < 6) {
+      await new Promise(ok => setTimeout(ok, (+r.headers.get('Retry-After') || 2) * 1000));
+      return req(method, url, body, (tries || 0) + 1);
+    }
+    if (r.status === 204) return {};
+    let j = {}; try { j = await r.json(); } catch (e) { }
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('Graph ' + r.status));
+    return j;
+  }
+  async function siteId() { if (!st.site) st.site = (await req('GET', `/sites/${C.siteHost}:${C.sitePath}`)).id; return st.site; }
+  async function listId(nom) {
+    if (!(nom in st.lists)) {
+      const r = await req('GET', `/sites/${await siteId()}/lists?$filter=${encodeURIComponent("displayName eq '" + nom + "'")}&$select=id,displayName`);
+      st.lists[nom] = (r.value && r.value[0] && r.value[0].id) || null;
+    }
+    return st.lists[nom];
+  }
+  async function items(nom, select) {
+    const lid = await listId(nom);
+    if (!lid) throw new Error(`Liste « ${nom} » introuvable sur le site SharePoint`);
+    let url = `/sites/${await siteId()}/lists/${lid}/items?$expand=${encodeURIComponent(select ? 'fields($select=' + select + ')' : 'fields')}&$top=999`, out = [];
+    while (url) { const r = await req('GET', url); out = out.concat((r.value || []).map(i => [i.id, i.fields || {}])); url = r['@odata.nextLink']; }
+    return out;
+  }
+  async function columns(nom) { const lid = await listId(nom); return (await req('GET', `/sites/${await siteId()}/lists/${lid}/columns?$top=500`)).value || []; }
+  const squash = s => String(s).toLowerCase().replace(/[_ ]/g, '').replace(/x0020/g, '');
+  function resolveCols(cols, wanted) {  // nom interne réel de chaque colonne voulue
+    const byName = new Set(cols.map(c => c.name)), byDisp = {};
+    cols.forEach(c => { byDisp[String(c.displayName || '').trim().toLowerCase()] = c.name; });
+    const out = {};
+    wanted.forEach(w => {
+      if (byName.has(w)) out[w] = w;
+      else if (byDisp[w.toLowerCase()]) out[w] = byDisp[w.toLowerCase()];
+      else { const hit = [...byName].find(n => squash(n) === squash(w)); if (hit) out[w] = hit; }
+    });
+    return out;
+  }
+
+  /* ---------- rôle ---------- */
+  async function role() {
+    if (!st.acc) return null;
+    if (st.role && Date.now() - st.roleT < 300000) return st.role;
+    const me = (st.acc.username || '').toLowerCase();
+    let r = 'user';
+    try { (await items(L_USERS)).forEach(([, f]) => { if (String(f.Title || '').trim().toLowerCase() === me && String(f.Role || '').trim().toLowerCase() === 'admin') r = 'admin'; }); } catch (e) { r = 'user'; }
+    st.role = r; st.roleT = Date.now(); return r;
+  }
+
+  /* ---------- conversion de valeurs ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const parisFmt = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function toLocal(v) {  // ISO UTC SharePoint -> heure de Paris "YYYY-MM-DD HH:MM"
+    const d = new Date(v); if (isNaN(d)) return null;
+    const p = Object.fromEntries(parisFmt.formatToParts(d).map(x => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  }
+  function numOf(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    let t = String(v).trim().replace(/\s| /g, '').replace(',', '.'); if (t === '') return null;
+    const x = Number(t); return isFinite(x) ? x : null;
+  }
+  function durOf(v) {
+    if (typeof v === 'number') return v;
+    const t = String(v).trim().toLowerCase(); let m;
+    if ((m = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(t))) return +m[1] + m[2] / 60 + (m[3] ? m[3] / 3600 : 0);
+    if ((m = /^(\d+)\s*h\s*(\d{1,2})?/.exec(t))) return +m[1] + (m[2] ? m[2] / 60 : 0);
+    if ((m = /^(\d+)\s*min/.exec(t))) return m[1] / 60;
+    return numOf(t);
+  }
+  function pctOf(v) { if (typeof v === 'number') return v; const t = String(v).trim(); if (t.endsWith('%')) { const x = numOf(t.slice(0, -1)); return x == null ? null : x / 100; } return numOf(t); }
+  function dateOf(v, dayfirst) {  // -> {y,m,d,H,M} ou null
+    if (v instanceof Date) { if (isNaN(v)) return null; return { y: v.getFullYear(), m: v.getMonth() + 1, d: v.getDate(), H: v.getHours(), M: v.getMinutes() }; }
+    const t = String(v).trim(); let m;
+    if ((m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(t))) return { y: +m[1], m: +m[2], d: +m[3], H: +(m[4] || 0), M: +(m[5] || 0) };
+    if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:[ T](\d{1,2}):(\d{2}))?/.exec(t))) {
+      let a = +m[1], b = +m[2], y = +m[3]; if (y < 100) y += 2000;
+      const d = dayfirst === false ? b : a, mo = dayfirst === false ? a : b;
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+      return { y, m: mo, d, H: +(m[4] || 0), M: +(m[5] || 0) };
+    }
+    return null;
+  }
+  function monthOf(v) {
+    const t = String(v).trim().toLowerCase(); let m;
+    if ((m = /^(\d{4})-(\d{2})$/.exec(t))) return { y: +m[1], m: +m[2], d: 1, H: 0, M: 0 };
+    const MS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
+    if ((m = /^([a-zéû]+)\.?\s+(\d{4})$/.exec(t))) { const i = MS.findIndex(x => m[1].startsWith(x.slice(0, 3))); if (i >= 0) return { y: +m[2], m: i + 1, d: 1, H: 0, M: 0 }; }
+    return null;
+  }
+  const fmtDates = ts => { const hasT = ts.some(t => t && (t.H || t.M)); return ts.map(t => t ? (hasT ? `${t.y}-${pad(t.m)}-${pad(t.d)}T${pad(t.H)}:${pad(t.M)}` : `${t.y}-${pad(t.m)}-${pad(t.d)}`) : null); };
+  const KIND_TYPE = { number: 'numeric', duration: 'numeric', percent: 'numeric', date: 'date', date_mdy: 'date', month: 'date', text: 'text' };
+  const isNull = v => v == null || v === '' || (typeof v === 'number' && isNaN(v));
+  function convert(vals, kind) {
+    if (kind === 'text') return vals.map(v => isNull(v) ? null : String(v).trim());
+    if (kind === 'date' || kind === 'date_mdy') return fmtDates(vals.map(v => isNull(v) ? null : dateOf(v, kind !== 'date_mdy')));
+    if (kind === 'month') return fmtDates(vals.map(v => isNull(v) ? null : (monthOf(v) || dateOf(v, true))));
+    const f = { number: numOf, duration: durOf, percent: pctOf }[kind];
+    return vals.map(v => isNull(v) ? null : f(v));
+  }
+  function detect(vals) {  // majorité > 50 % des cellules non vides
+    let nn = vals.filter(v => !isNull(v)); if (!nn.length) return 'text';
+    if (nn.length > 400) { const step = nn.length / 400; nn = Array.from({ length: 400 }, (_, i) => nn[Math.floor(i * step)]); }
+    const sc = { number: 0, date: 0, percent: 0 };
+    nn.forEach(v => {
+      if (v instanceof Date) { sc.date++; return; }
+      if (typeof v === 'number') { sc.number++; return; }
+      const t = String(v).trim();
+      if (/^-?\d+([.,]\d+)?\s*%$/.test(t)) sc.percent++;
+      else if (numOf(t) != null) sc.number++;
+      else if (dateOf(t, true)) sc.date++;
+    });
+    const best = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0];
+    return sc[best] > nn.length / 2 ? best : 'text';
+  }
+
+  /* ---------- listes SharePoint -> tableau ---------- */
+  async function importList(nom) {
+    const rows = await items(nom), cols = await columns(nom), meta = Object.fromEntries(cols.map(c => [c.name, c]));
+    const champs = C.champs[nom] || null, exportOf = {}, typOf = {};
+    if (champs) champs.forEach(([exp, interne, ty]) => { exportOf[interne] = exp; typOf[interne] = ty; });
+    let real = {}, order;
+    if (champs) {
+      real = resolveCols(cols, Object.keys(exportOf));
+      Object.entries(exportOf).forEach(([i, exp]) => { if (!(i in real)) Object.assign(real, { [i]: Object.values(resolveCols(cols, [exp]))[0] }); });
+      order = Object.keys(exportOf);
+    } else {
+      const SYS = new Set(['ContentType', 'Edit', 'LinkTitle', 'LinkTitleNoMenu', 'ItemChildCount', 'FolderChildCount', '_UIVersionString', 'Attachments', 'AuthorLookupId', 'EditorLookupId', 'AppAuthorLookupId', 'AppEditorLookupId', 'Created', 'Modified', 'id', 'ContentTypeId', '_ComplianceFlags']);
+      order = cols.filter(c => (!c.hidden && !c.readOnly && !SYS.has(c.name)) || c.name === 'Title').map(c => c.name);
+    }
+    const raw = {}, auto = {};
+    order.forEach(n => {
+      const c = meta[n] || {};
+      const ty = typOf[n] || (c.dateTime ? 'date' : (c.number || c.currency) ? 'number' : 'text');
+      const key = real[n] || n;
+      const vals = rows.map(([, f]) => {
+        const v = f[key];
+        if (v == null || v === '') return null;
+        if (ty === 'date') return toLocal(v);
+        if (ty === 'number') { const x = parseFloat(v); return isNaN(x) ? null : x; }
+        return typeof v === 'object' ? JSON.stringify(v) : String(v);
+      });
+      let label = exportOf[n] || c.displayName || n;
+      if (n === 'Title' && !champs) label = c.displayName || 'Titre';
+      raw[label] = vals; auto[label] = ty === 'date' ? 'date' : ty === 'number' ? 'number' : 'text';
+    });
+    st.data[nom] = { file: nom + '.xlsx', tables: { Sheet1: { n: rows.length, raw, auto } } };
+    return { file: nom + '.xlsx', rows: rows.length, cols: order.length };
+  }
+
+  /* ---------- fichiers importés ---------- */
+  function parseWorkbook(buf) {
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true }), tables = {};
+    wb.SheetNames.forEach(sh => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sh], { header: 1, raw: true, defval: null, blankrows: false });
+      if (rows.length < 2) return;
+      tables[sh] = { rows, hdr: Math.max(0, rows.findIndex(r => r.filter(v => !isNull(v)).length >= 2)) };
+    });
+    return tables;
+  }
+  function buildUpload(t, hdr0) {
+    const head = t.rows[hdr0] || [], body = t.rows.slice(hdr0 + 1), names = [], idx = [], seen = {};
+    head.forEach((h, i) => {
+      if (isNull(h)) return;
+      let n = String(h).trim(), k = n, j = 1; while (seen[k]) { j++; k = `${n} (${j})`; } seen[k] = 1; names.push(k); idx.push(i);
+    });
+    const raw = {}, auto = {};
+    names.forEach((n, k) => { raw[n] = body.map(r => r[idx[k]] === undefined ? null : r[idx[k]]); auto[n] = detect(raw[n]); });
+    return { n: body.length, raw, auto };
+  }
+
+  function srcOf(id) {
+    let m = /^0:SharePoint\/(.+)\.xlsx$/.exec(id);
+    if (m) { const d = st.data[m[1]]; if (!d) throw new Error(`Liste « ${m[1]} » non chargée : clique « Charger la liste »`); return { kind: 'list', d }; }
+    m = /^0:(.+)$/.exec(id);
+    if (m && st.up[m[1]]) return { kind: 'up', u: st.up[m[1]] };
+    throw new Error('Source introuvable : ' + id);
+  }
+  function tablesOf(id, hdr) {
+    const s = srcOf(id);
+    if (s.kind === 'list') return Object.entries(s.d.tables).map(([k, t]) => ({ id: k, sheet: k, role: 'main', t, h0: 0 }));
+    return Object.entries(s.u).map(([k, t]) => {
+      const h0 = (hdr && hdr[k]) ? hdr[k] - 1 : t.hdr;
+      return { id: k, sheet: k, role: 'main', t: buildUpload(t, h0), h0, auto0: t.hdr };
+    });
+  }
+  const jq = q => { try { return JSON.parse(q || '{}'); } catch (e) { return {}; } };
+
+  /* ---------- configs (compression zlib identique au serveur) ---------- */
+  async function pack(txt) {
+    const cs = new CompressionStream('deflate'), w = cs.writable.getWriter(); w.write(new TextEncoder().encode(txt)); w.close();
+    const buf = new Uint8Array(await new Response(cs.readable).arrayBuffer()); let s = ''; buf.forEach(b => s += String.fromCharCode(b));
+    return 'z:' + btoa(s);
+  }
+  async function unpack(s) {
+    if (!String(s).startsWith('z:')) return s;
+    const bin = atob(s.slice(2)), arr = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const ds = new DecompressionStream('deflate'), w = ds.writable.getWriter(); w.write(arr); w.close();
+    return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer());
+  }
+  const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+
+  /* ---------- routeur ---------- */
+  async function api(path, o) {
+    o = o || {}; const method = (o.method || 'GET').toUpperCase();
+    const [p, qs] = path.split('?'), q = Object.fromEntries(new URLSearchParams(qs || ''));
+    await ready;
+    if (p === 'sp/status') {
+      if (!st.acc) return { connected: false, pending: false, login: null, error: null, user: null, role: 'admin' };
+      return { connected: true, pending: false, login: null, error: null, user: st.acc.username, role: await role() };
+    }
+    if (p === 'sp/login') { await login(); return { ok: true }; }
+    if (p === 'sp/logout') { await logout(); return { ok: true }; }
+    if (p === 'sp/pull') return (st.acc ? (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(Boolean) : []);
+    if (p === 'sources') {
+      const s = Object.keys(st.data).map(n => ({ id: `0:SharePoint/${n}.xlsx`, name: n + '.xlsx', group: 'Importés' }))
+        .concat(Object.keys(st.up).map(n => ({ id: '0:' + n, name: n, group: 'Importés' })));
+      return { sources: s, folders: [] };
+    }
+    if (p === 'sp/import') return importList(q.list);
+    if (p === 'upload') {
+      const name = q.name, tb = parseWorkbook(o.body);
+      if (!Object.keys(tb).length) throw new Error('Fichier vide ou illisible');
+      st.up[name] = tb; return { id: '0:' + name };
+    }
+    if (p === 'diag') return [];
+    if (p === 'tables') {
+      const over = jq(q.over), hdr = jq(q.hdr);
+      return tablesOf(q.src, hdr).map(x => ({
+        id: x.id, sheet: x.sheet, role: x.role, n: x.t.n, hdr: x.h0 + 1, autoHdr: (x.auto0 != null ? x.auto0 : x.h0) + 1,
+        cols: Object.keys(x.t.raw).map(c => { const k = ((over[x.id] || {})[c] in KIND_TYPE) ? over[x.id][c] : x.t.auto[c]; return { name: c, type: KIND_TYPE[k], kind: k, auto: x.t.auto[c] }; })
+      }));
+    }
+    if (p === 'table') {
+      const over = jq(q.over), hdr = jq(q.hdr), x = tablesOf(q.src, hdr).find(t => t.id === q.table);
+      if (!x) throw new Error(`Tableau introuvable : « ${q.table} ». Rechoisis le tableau du bloc.`);
+      const columns = {}, types = {};
+      Object.keys(x.t.raw).forEach(c => { const k = ((over[x.id] || {})[c] in KIND_TYPE) ? over[x.id][c] : x.t.auto[c]; columns[c] = convert(x.t.raw[c], k); types[c] = KIND_TYPE[k]; });
+      return { columns, types, n: x.t.n };
+    }
+    if (p === 'sp/sites') {
+      if (!q.fresh && st.sites && Date.now() - st.sitesT < 300000) return st.sites;
+      const acc = {};
+      for (const [nom, k] of [['GS_Gmao_Prev', 'prev'], ['GS_Gmao_Corr', 'corr']]) {
+        const real = resolveCols(await columns(nom), ['EnsembleImmobilier']).EnsembleImmobilier;
+        if (!real) throw new Error(`Colonne « EnsembleImmobilier » introuvable dans ${nom}`);
+        (await items(nom, real)).forEach(([, f]) => {
+          const v = String(f[real] || '').trim(); if (!v) return;
+          const m = /(\d{3,6})\s*$/.exec(v), code = m ? m[1] : v;
+          (acc[code] = acc[code] || { code, label: v, prev: 0, corr: 0 })[k]++;
+        });
+      }
+      st.sites = Object.values(acc).sort((a, b) => a.label.localeCompare(b.label)); st.sitesT = Date.now(); return st.sites;
+    }
+    if (p === 'sp/plannings') {
+      if (!q.fresh && st.plans && Date.now() - st.plansT < 300000) return st.plans;
+      const out = { plan: {}, sst: {} };
+      for (const [k, nom] of [['plan', 'GS_Planning'], ['sst', 'GS_PlanningSst']]) {
+        try { (await items(nom, 'Title,DataJSON')).forEach(([, f]) => { try { out[k][f.Title || ''] = JSON.parse(f.DataJSON || '{}'); } catch (e) { } }); } catch (e) { }
+      }
+      st.plans = out; st.plansT = Date.now(); return out;
+    }
+    if (p === 'configs' && method === 'GET') return (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(Boolean).sort();
+    if (p.startsWith('configs/')) {
+      const name = decodeURIComponent(p.slice(8)), lid = await listId(L_CONF);
+      if (!lid) throw new Error(`Liste « ${L_CONF} » introuvable`);
+      const found = (await items(L_CONF)).find(([, f]) => f.Title === name);
+      if (method === 'GET') { if (!found) throw new Error('inconnu'); return JSON.parse(await unpack(found[1].Json)); }
+      if ((await role()) !== 'admin') throw new Error('Seuls les administrateurs peuvent modifier les configs');
+      if (method === 'PUT') {
+        const packed = await pack(o.body); if (packed.length > 60000) throw new Error('Config trop volumineuse pour SharePoint (> 60 000 caractères compressés)');
+        const fields = { Json: packed, DateMaj: nowIso(), Auteur: st.acc.username };
+        if (found) await req('PATCH', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}/fields`, fields);
+        else await req('POST', `/sites/${await siteId()}/lists/${lid}/items`, { fields: { Title: name, ...fields } });
+        return { ok: true, sp: 'SharePoint : config ' + (found ? 'mise à jour' : 'créée') };
+      }
+      if (method === 'DELETE') { if (found) await req('DELETE', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}`); return { ok: true }; }
+    }
+    if (p === 'comments') {
+      if (method === 'GET') {
+        const out = {};
+        (await items(L_COMM)).forEach(([, f]) => { if (f.Rapport === q.rapport && f.Periode === q.periode) out[f.Bloc] = { texte: f.Texte || '', valide: !!f.Valide, auteur: f.Auteur || '', date: f.DateMaj || '' }; });
+        return out;
+      }
+      const d = JSON.parse(o.body), key = `${d.rapport}|${d.periode}|${d.bloc}`, lid = await listId(L_COMM);
+      if (!lid) throw new Error(`Liste « ${L_COMM} » introuvable`);
+      const fields = { Rapport: d.rapport, Periode: d.periode, Bloc: d.bloc, Texte: d.texte || '', Auteur: st.acc.username, Valide: !!d.valide, DateMaj: nowIso() };
+      const found = (await items(L_COMM)).find(([, f]) => f.Title === key);
+      if (found) await req('PATCH', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}/fields`, fields);
+      else await req('POST', `/sites/${await siteId()}/lists/${lid}/items`, { fields: { Title: key, ...fields } });
+      return { ok: true };
+    }
+    throw new Error('Non disponible dans la version web : ' + p);
+  }
+  window.StudioAPI = api;
+
+  /* ---------- écran de connexion + masquage des outils PC ---------- */
+  document.addEventListener('DOMContentLoaded', async () => {
+    const hide = document.createElement('style'); hide.textContent = '#gmaoBtn{display:none!important}'; document.head.append(hide);
+    try { await ready; } catch (e) { return; }
+    if (st.acc) return;
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-family:inherit';
+    ov.innerHTML = '<img src="logo_se3m.png" style="height:56px"><h2 style="margin:0">Studio de reporting</h2><div style="color:#838383">Connecte-toi avec ton compte SE3M pour accéder aux rapports.</div>';
+    const b = document.createElement('button'); b.textContent = 'Se connecter avec Microsoft'; b.className = 'pri';
+    b.style.cssText = 'padding:10px 22px;font-size:15px;border-radius:8px;border:0;background:#bacd00;color:#1f2937;font-weight:700;cursor:pointer';
+    b.onclick = async () => { try { await login(); location.reload(); } catch (e) { m.textContent = e.message; } };
+    const m = document.createElement('div'); m.style.color = '#e31222';
+    ov.append(b, m); document.body.append(ov);
+  });
+})();

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+data/
+configs/
+exports_gmao/
+commentaires_locaux.json
+outils/.token_cache.json
+outils/.sites_cache.json
+*.zip

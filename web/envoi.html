@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Envoi GMAO vers SharePoint</title><link rel="stylesheet" href="/style.css">
+<style>
+body{padding:24px;background:var(--bg)}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+#drop{border:2px dashed #9ca3af;border-radius:12px;padding:36px 16px;text-align:center;background:#fff;cursor:pointer;margin:14px 0}
+#drop.over{border-color:var(--accent);background:#eff6ff}
+.fcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+.fcard h3{margin:0 0 4px;font-size:14px;text-transform:none;letter-spacing:0}
+.bar{height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;margin:8px 0 4px}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.bar.ok>i{background:#16a34a}.bar.ko>i{background:#dc2626}
+.kv{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin:6px 0}
+.kv b{font-size:18px;display:block}
+.err{color:#b91c1c}.okc{color:#15803d}
+.row2{display:flex;gap:8px;align-items:center;margin-top:8px}
+#conn{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#code{font-size:22px;font-weight:700;letter-spacing:2px}
+</style><link rel="icon" type="image/png" href="/favicon.png"></head><body><div class="wrap">
+<h1>📤 Envoi des exports NouvelAtrium vers SharePoint</h1>
+<div class="hint">Dépose tes exports .xlsx (DI = « hotline_request », préventif = « gmai_report ») : le type est reconnu tout seul. Rien n'est supprimé dans SharePoint ; une ligne déjà présente est mise à jour, pas dupliquée.</div>
+<div id="conn">Connexion…</div>
+<div id="drop"><b>Glisse tes fichiers Excel ici</b><br>ou clique pour parcourir<input id="file" type="file" accept=".xlsx" multiple style="display:none"></div>
+<div id="list"></div>
+<a href="/">← Retour au studio</a>
+</div>
+<script src="/envoi.js"></script></body></html>

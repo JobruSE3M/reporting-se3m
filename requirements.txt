@@ -1,0 +1,9 @@
+pandas
+openpyxl
+xlrd
+msal
+requests
+tzdata
+pypdf
+reportlab
+pillow

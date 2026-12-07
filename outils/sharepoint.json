@@ -1,0 +1,8 @@
+{
+  "tenantId": "2a9dfcb1-f2fd-4d8d-9046-00b1c3267d95",
+  "clientId": "a34965e3-9597-4cd7-9373-214086e8ec4c",
+  "siteHost": "se3m.sharepoint.com",
+  "sitePath": "/sites/GestionDeSite",
+  "graphBase": "https://graph.microsoft.com/v1.0",
+  "exportsFolder": "exports_gmao"
+}
