@@ -257,7 +257,7 @@
     }
     if (p === 'sp/login') { await login(); return { ok: true }; }
     if (p === 'sp/logout') { await logout(); return { ok: true }; }
-    if (p === 'sp/pull') return (st.acc ? (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(Boolean) : []);
+    if (p === 'sp/pull') return (st.acc ? (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(t => t && !t.includes('§')) : []);
     if (p === 'sources') {
       const s = Object.keys(st.data).map(n => ({ id: `0:SharePoint/${n}.xlsx`, name: n + '.xlsx', group: 'Importés' }))
         .concat(Object.keys(st.up).map(n => ({ id: '0:' + n, name: n, group: 'Importés' })));
@@ -306,22 +306,37 @@
       }
       st.plans = out; st.plansT = Date.now(); return out;
     }
-    if (p === 'configs' && method === 'GET') return (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(Boolean).sort();
+    if (p === 'configs' && method === 'GET') return (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(t => t && !t.includes('§')).sort();
     if (p.startsWith('configs/')) {
       const name = decodeURIComponent(p.slice(8)), lid = await listId(L_CONF);
       if (!lid) throw new Error(`Liste « ${L_CONF} » introuvable`);
-      const found = (await items(L_CONF)).find(([, f]) => f.Title === name);
-      if (method === 'GET') { if (!found) throw new Error('inconnu'); return JSON.parse(await unpack(found[1].Json)); }
+      const all = await items(L_CONF), found = all.find(([, f]) => f.Title === name);
+      const extras = all.filter(([, f]) => (f.Title || '').startsWith(name + '§'));  /* configs volumineuses : morceaux « nom§2 », « nom§3 »… */
+      if (method === 'GET') {
+        if (!found) throw new Error('inconnu');
+        let j = found[1].Json || '';
+        const m = /^§(\d+)§/.exec(j);
+        if (m) { j = j.slice(m[0].length); for (let k = 2; k <= +m[1]; k++) { const e = extras.find(([, f]) => f.Title === name + '§' + k); if (!e) throw new Error('Config incomplète : morceau ' + k + ' introuvable'); j += e[1].Json || ''; } }
+        return JSON.parse(await unpack(j));
+      }
       if ((await role()) !== 'admin') throw new Error('Seuls les administrateurs peuvent modifier les configs');
       if (method === 'PUT') {
-        const packed = await pack(o.body); if (packed.length > 60000) throw new Error('Config trop volumineuse pour SharePoint (> 60 000 caractères compressés)');
-        let fields = { Json: packed, DateMaj: nowIso(), Auteur: st.acc.username };
-        try { const have = new Set((await columns(L_CONF)).map(c => c.name)); fields = Object.fromEntries(Object.entries(fields).filter(([k]) => have.has(k))); } catch (e) { /* colonnes illisibles : on tente tout */ }
-        if (found) await req('PATCH', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}/fields`, fields);
-        else await req('POST', `/sites/${await siteId()}/lists/${lid}/items`, { fields: { Title: name, ...fields } });
+        const packed = await pack(o.body), SZ = 50000, parts = [];
+        for (let i = 0; i < packed.length; i += SZ) parts.push(packed.slice(i, i + SZ));
+        if (parts.length > 8) throw new Error('Config trop volumineuse pour SharePoint (' + packed.length + ' caractères compressés, max 400 000) : allège les images');
+        let base = { DateMaj: nowIso(), Auteur: st.acc.username };
+        try { const have = new Set((await columns(L_CONF)).map(c => c.name)); base = Object.fromEntries(Object.entries(base).filter(([k]) => have.has(k))); } catch (e) { /* colonnes illisibles : on tente tout */ }
+        const sid = await siteId(), n = parts.length;
+        for (let k = 1; k <= n; k++) {
+          const title = k === 1 ? name : name + '§' + k, js = (k === 1 && n > 1 ? '§' + n + '§' : '') + parts[k - 1];
+          const ex = k === 1 ? found : extras.find(([, f]) => f.Title === title);
+          if (ex) await req('PATCH', `/sites/${sid}/lists/${lid}/items/${ex[0]}/fields`, { Json: js, ...base });
+          else await req('POST', `/sites/${sid}/lists/${lid}/items`, { fields: { Title: title, Json: js, ...base } });
+        }
+        for (const [id, f] of extras) { const k = +(f.Title.split('§')[1] || 0); if (k > n) await req('DELETE', `/sites/${sid}/lists/${lid}/items/${id}`); }
         return { ok: true, sp: 'SharePoint : config ' + (found ? 'mise à jour' : 'créée') };
       }
-      if (method === 'DELETE') { if (found) await req('DELETE', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}`); return { ok: true }; }
+      if (method === 'DELETE') { for (const [id] of [...(found ? [found] : []), ...extras]) await req('DELETE', `/sites/${await siteId()}/lists/${lid}/items/${id}`); return { ok: true }; }
     }
     if (p === 'comments') {
       if (method === 'GET') {
