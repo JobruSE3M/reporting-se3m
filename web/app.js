@@ -299,6 +299,15 @@
     Studio.setHL(null);
     S.cfg = await api('configs/' + encodeURIComponent(name)); S.pageIdx = 0; S.sel = null; S.cache = {}; S.metas = {}; S.cfg.source = S.cfg.source || { id: '', table: '' }; S.cfg.pages = S.cfg.pages && S.cfg.pages.length ? S.cfg.pages : [newPage('Rapport – {{client}} – {{mois}}')]; freeze();
     if (!S.cfg.report) S.cfg.report = { period: { mode: 'none' }, cumStart: '01-01', filters: [] };
+    /* listes SharePoint : rechargées automatiquement à l'ouverture du rapport */
+    if (S.sp.connected) {
+      const ids = new Set([S.cfg.source.id]); S.cfg.pages.forEach(p => p.blocks.forEach(b => { if (b.src && b.src.id) ids.add(b.src.id); }));
+      const lists = [...ids].map(i => (/^0:SharePoint\/(.+)\.xlsx$/.exec(i || '') || [])[1]).filter(Boolean);
+      if (lists.length) {
+        try { busy('Actualisation des listes SharePoint…'); for (const n of lists) await api('sp/import?list=' + encodeURIComponent(n), { method: 'POST' }); await refreshSources(); S.metas = {}; S.cache = {}; }
+        catch (e) { toast('Listes non actualisées : ' + e.message, true); } finally { busy(); }
+      }
+    }
     try { await getMeta(S.cfg.source.id); } catch (e) { toast('Source introuvable : ' + S.cfg.source.id, true); S.metas[S.cfg.source.id] = []; }
     for (const p of S.cfg.pages) for (const b of p.blocks) if (b.src && b.src.id) { try { await getMeta(b.src.id); } catch (e) { /* ignoré */ } }
     renderAll(); histReset(); loadComments();
