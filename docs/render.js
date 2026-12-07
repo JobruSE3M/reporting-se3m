@@ -102,12 +102,15 @@
     }
     return idx;
   }
-  function agg(vals, how, pv) {
+  function agg(vals, how, pv, pd) {
     const nn = vals.filter(v => v != null && !(typeof v === 'number' && isNaN(v)));
-    if (how === 'pct') {  // % de lignes dont la valeur = pv
-      if (!nn.length) return null;
-      const w = String(pv ?? '').trim().toLowerCase();
-      return nn.filter(v => String(v).trim().toLowerCase() === w).length / nn.length * 100;
+    if (how === 'pct') {  // % de lignes dont la valeur est cochée (pv), sur le total des valeurs prises en compte (pd, vide = toutes)
+      const nz = x => String(x ?? '').trim().toLowerCase();
+      const num = new Set((Array.isArray(pv) ? pv : [pv]).map(nz));
+      const den = Array.isArray(pd) && pd.length ? new Set([...pd.map(nz), ...num]) : null;
+      const base = den ? nn.filter(v => den.has(nz(v))) : nn;
+      if (!base.length) return null;
+      return base.filter(v => num.has(nz(v))).length / base.length * 100;
     }
     if (how === 'count') return nn.length;
     if (how === 'nunique') return new Set(nn).size;
@@ -328,7 +331,7 @@
         let ii = g.m.get(k) || [];
         if (rows) ii = ii.filter(i => rows.has(i));
         if (subset) ii = ii.filter(i => String(t.columns[b.splitBy][i]) === subset);
-        return agg(s.col ? ii.map(i => t.columns[s.col][i]) : ii, s.agg || 'sum', s.pv);
+        return agg(s.col ? ii.map(i => t.columns[s.col][i]) : ii, s.agg || 'sum', s.pv, s.pvDen);
       });
       return s.cum ? cumulate(vals) : vals;
     };
@@ -406,7 +409,7 @@
   function gaugeOption(b, t, ctx) {
     if (b.val && !(b.val in t.columns)) return null;
     const idx = blockIdx(b, t, ctx);
-    const v = agg(b.val ? idx.map(i => t.columns[b.val][i]) : idx, b.agg || 'sum', b.pv);
+    const v = agg(b.val ? idx.map(i => t.columns[b.val][i]) : idx, b.agg || 'sum', b.pv, b.pvDen);
     const min = b.min === '' || b.min == null ? 0 : +b.min, max = b.max === '' || b.max == null ? 100 : +b.max;
     return { animation: false, series: [{ type: 'gauge', min, max, progress: { show: true, width: 16, itemStyle: { color: b.color || PALETTE[0] } },
       axisLine: { lineStyle: { width: 16 } }, axisTick: { show: false }, splitLine: { length: 8 }, axisLabel: { distance: 22, fontSize: 11 },
@@ -552,7 +555,7 @@
         body.innerHTML = b.data ? `<img src="${b.data}" style="width:100%;height:100%;object-fit:${b.fit || 'contain'}">` : '<div class="empty">Image : choisis un fichier</div>';
       } else if (b.type === 'kpi') {
         const hsK = hlSet(b, t, ctx);
-        const val = o => { let ix = blockIdx(b, t, ctx, o); if (hsK) ix = ix.filter(i => hsK.has(i)); return agg(b.val ? ix.map(i => t.columns[b.val][i]) : ix, b.agg || 'sum', b.pv); };
+        const val = o => { let ix = blockIdx(b, t, ctx, o); if (hsK) ix = ix.filter(i => hsK.has(i)); return agg(b.val ? ix.map(i => t.columns[b.val][i]) : ix, b.agg || 'sum', b.pv, b.pvDen); };
         const v = val();
         let cmp = '';
         if (!hsK && +b.cmp && timeRange(b, (ctx && ctx.report) || {}, 0)) {

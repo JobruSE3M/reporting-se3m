@@ -62,7 +62,7 @@ DEVIS = [
     ("Id document", "Title", "text"), ("Numéro", "Numero", "text"), ("Id client/Id prospect", "IdClient", "text"),
     ("Objet", "Objet", "note"), ("Statut", "Statut", "text"), ("Client/Prospect", "Client", "text"),
     ("Date", "DateDevis", "date"), ("Montant HT", "MontantHT", "number"), ("Montant TTC", "MontantTTC", "number"),
-    ("Montant TVA", "MontantTVA", "number"), ("Site", "Site", "text"),
+    ("Montant TVA", "MontantTVA", "number"), ("Site", "Site", "text"), ("Type devis", "Typedevis", "text"),
 ]
 TYPES = {
     "oep": {"label": "Entretiens planifiés (O.E.P.)", "liste": "GS_Gmao_Prev", "champs": OEP, "signature": ["Code de la gamme", "Code équipement"]},

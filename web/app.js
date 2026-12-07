@@ -382,10 +382,16 @@
       h('div', { class: 'hint' }, 'Ajoute un dossier synchronisé SharePoint/OneDrive dans settings.json → "folders".')].flat(Infinity));
   }
   const distinct = (t, col) => { const a = (t && t.columns[col]) || []; return [...new Set(a.filter(v => v != null && v !== '').map(String))].sort((x, y) => x.localeCompare(y, 'fr')).slice(0, 300); };
-  function pvSel(obj, col, t, up) {  // valeur comptée pour « % de lignes = … »
+  function pvSel(obj, col, t, up) {  // valeurs comptées (cases) pour « % de lignes = … »
     const vals = distinct(t, col);
-    if (obj.pv == null && vals.length) { obj.pv = vals.find(v => /termin|clotur|clôtur|ferm/i.test(v)) || vals[0]; up(); }
-    return h('div', null, h('label', { class: 'f' }, 'Compter les lignes où la colonne vaut'), selectEl(obj, 'pv', vals.map(v => [v, v]), up));
+    if (obj.pv == null && vals.length) { obj.pv = [vals.find(v => /termin|clotur|clôtur|ferm/i.test(v)) || vals[0]]; up(); }
+    if (!Array.isArray(obj.pv)) obj.pv = obj.pv == null ? [] : [obj.pv];
+    const box = (key, v) => h('label', { class: 'chk', style: 'display:flex;gap:6px;align-items:center;margin:2px 0' },
+      h('input', { type: 'checkbox', checked: (obj[key] || []).includes(v), onchange: e => { const s = new Set(obj[key] || []); e.target.checked ? s.add(v) : s.delete(v); obj[key] = [...s]; up(); } }), v);
+    return h('div', null,
+      h('label', { class: 'f' }, 'Valeurs à compter (cocher)'), h('div', { style: 'max-height:140px;overflow:auto' }, vals.map(v => box('pv', v))),
+      h('label', { class: 'f' }, 'Valeurs prises en compte dans le total'), h('div', { class: 'hint' }, 'Rien coché = toutes les valeurs.'),
+      h('div', { style: 'max-height:140px;overflow:auto' }, vals.map(v => box('pvDen', v))));
   }
   const RULE_OPS = [['<', '<'], ['<=', '≤'], ['>', '>'], ['>=', '≥'], ['between', 'entre']];
   function rulesUI(b, up, re, cols, isTable) {
@@ -406,8 +412,8 @@
     const st = x => /[eé]tat|statut/i.test(x.c) ? 1 : 0;
     const small = txt.filter(x => x.v.length <= 8).sort((a, z) => st(z) - st(a))[0], first = small || txt.sort((a, z) => st(z) - st(a))[0];
     return h('div', { class: 'card2' }, h('div', { class: 'hint' }, '💡 Pourcentage' + (small ? ' de « ' + small.c + ' » :' : ' :')),
-      h('div', { class: 'row', style: 'flex-wrap:wrap' }, (small ? small.v : []).map(v => h('button', { onclick: () => { Object.assign(b, { val: small.c, agg: 'pct', pv: v, title: '% ' + v }); re(); } }, v)),
-        h('button', { onclick: () => { Object.assign(b, { val: first.c, agg: 'pct', pv: first.v.find(v => /termin|clotur|clôtur|ferm/i.test(v)) || first.v[0] }); re(); } }, '% d\'une valeur…')));
+      h('div', { class: 'row', style: 'flex-wrap:wrap' }, (small ? small.v : []).map(v => h('button', { onclick: () => { Object.assign(b, { val: small.c, agg: 'pct', pv: [v], pvDen: [], title: '% ' + v }); re(); } }, v)),
+        h('button', { onclick: () => { Object.assign(b, { val: first.c, agg: 'pct', pv: [first.v.find(v => /termin|clotur|clôtur|ferm/i.test(v)) || first.v[0]] }); re(); } }, '% d\'une valeur…')));
   }
   function colsUI(b, cols, up) {
     const names = cols.map(c => c.name), sel = (b.columns && b.columns.length) ? b.columns.filter(n => names.includes(n)) : names.slice();
