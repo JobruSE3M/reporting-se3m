@@ -126,11 +126,21 @@
     if (e.key === 'Escape') Studio.setHL(null);
     const free = !e.target.closest('input,textarea,select,[contenteditable="true"]');
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && free) { deleteBlock(S.sel); e.preventDefault(); }
-    if ((e.ctrlKey || e.metaKey) && free && !String(window.getSelection()).trim()) {
-      const k = e.key.toLowerCase();
-      if (k === 'c' && S.sel) { const b = curBlock(); if (b) { S.clip = JSON.parse(JSON.stringify(b)); toast('Carte copiée (Ctrl+V pour coller)'); e.preventDefault(); } }
+    const k = (e.key || '').toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'c' && S.sel && !e.altKey) {
+      /* copie la carte sélectionnée, sauf si du texte est réellement sélectionné dans un champ ou une zone de texte (copie normale) */
+      const sel = window.getSelection(), inField = !free, hasText = !!String(sel).trim();
+      const el = e.target.closest && e.target.closest('input,textarea,select');
+      if (!el && !(inField && hasText)) { copyBlock(); e.preventDefault(); }
     }
   });
+  function copyBlock() { const b = curBlock(); if (!b) return toast('Sélectionne une carte d\'abord', true); S.clip = JSON.parse(JSON.stringify(b)); S.clipFresh = true; toast('Carte copiée (Ctrl+V ou bouton Coller)'); renderRight(); }
+  document.addEventListener('copy', () => { S.clipFresh = false; }); /* une copie de texte normale reprend la main sur le Ctrl+V */
+  function pasteBlock() {
+    if (!S.clip || isRo()) return toast(S.clip ? 'Lecture seule' : 'Rien à coller : copie une carte d\'abord', true);
+    const c = JSON.parse(JSON.stringify(S.clip)); c.id = uid(); c.left = Math.min(c.left + 20, W - 40); c.top = Math.min(c.top + 20, H - 40); S.clip.left = c.left; S.clip.top = c.top;
+    S.cfg.pages[S.pageIdx].blocks.push(c); S.sel = c.id; renderStage(); renderRight();
+  }
   /* Ctrl+V : image du presse-papiers (capture d'écran, logo copié…) -> bloc image ; sinon colle le bloc copié (Ctrl+C) */
   function addImageBlock(file) {
     if (!file || !S.cfg || isRo()) return;
@@ -148,13 +158,12 @@
     rd.readAsDataURL(file);
   }
   document.addEventListener('paste', e => {
-    if (e.target.closest('input,textarea,select,[contenteditable="true"]') || S.preview) return;
+    if (S.preview) return;
+    const inField = !!e.target.closest('input,textarea,select,[contenteditable="true"]');
+    if (inField && !(S.clip && S.clipFresh)) return;  /* dans un champ : collage normal, sauf juste après « Copier la carte » */
     const img = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.kind === 'file' && i.type.startsWith('image/'));
     if (img) { addImageBlock(img.getAsFile()); e.preventDefault(); return; }
-    if (S.clip) {
-      const c = JSON.parse(JSON.stringify(S.clip)); c.id = uid(); c.left = Math.min(c.left + 20, W - 40); c.top = Math.min(c.top + 20, H - 40); S.clip.left = c.left; S.clip.top = c.top;
-      S.cfg.pages[S.pageIdx].blocks.push(c); S.sel = c.id; renderStage(); renderRight(); e.preventDefault();
-    }
+    if (S.clip) { pasteBlock(); e.preventDefault(); }
   });
   window.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   window.addEventListener('drop', e => { const f = e.dataTransfer && [...e.dataTransfer.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); addImageBlock(f); } });
@@ -809,6 +818,7 @@
       chk(b, 'card', 'Cadre', () => up(), ['text', 'image'].includes(b.type) ? false : true)));
     function mv() { const host = document.querySelector(`.blk[data-id="${b.id}"]`); Object.assign(host.style, { left: b.left + 'px', top: b.top + 'px', width: b.w + 'px', height: b.h + 'px' }); }
     R.append(h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: () => { const c = JSON.parse(JSON.stringify(b)); c.id = uid(); c.left += 20; c.top += 20; S.cfg.pages[S.pageIdx].blocks.push(c); S.sel = c.id; renderStage(); renderRight(); } }, 'Dupliquer'),
+      h('button', { onclick: copyBlock }, 'Copier'), h('button', { onclick: pasteBlock, disabled: !S.clip }, 'Coller'),
       h('button', { class: 'dng', onclick: () => deleteBlock(b.id) }, 'Supprimer')));
   }
 
