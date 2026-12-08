@@ -269,6 +269,54 @@
     return { lid, real, dates };
   }
 
+
+  /* ---------- envoi des exports GMAO (DI, O.E.P., devis) vers les listes SharePoint ---------- */
+  const gnorm = (v, ty) => { if (v == null || v === '') return null; if (ty === 'number') { const x = Number(v); return isNaN(x) ? null : Math.round(x * 1e4) / 1e4; } if (ty === 'date') return String(v).slice(0, 19).replace('Z', ''); return String(v).trim(); };
+  async function gmaoPlan(liste, rows) {
+    const champs = (C.champs || {})[liste]; if (!champs) throw new Error('Liste non gérée : ' + liste);
+    const typ = {}, exp = {}; champs.forEach(([e, i, t]) => { typ[i] = t; exp[i] = e; });
+    const lid = await listId(liste); if (!lid) throw new Error(`Liste « ${liste} » introuvable : elle doit exister sur le site SharePoint (colonnes : ${champs.map(c => c[1]).join(', ')})`);
+    const cols = await columns(liste), real = resolveCols(cols, Object.keys(typ));
+    Object.keys(typ).forEach(n => { if (!(n in real)) { const r = Object.values(resolveCols(cols, [exp[n]]))[0]; if (r) real[n] = r; } });
+    const use = Object.keys(typ).filter(n => n in real), missing = Object.keys(typ).filter(n => !(n in real));
+    if (!real.Title) throw new Error('Colonne Title absente de la liste ' + liste);
+    const ex = new Map((await items(liste, use.map(n => real[n]).join(','))).map(([id, f]) => [String(f[real.Title]), [id, f]]));
+    const sid = await siteId(), nouveaux = [], modifies = []; let identiques = 0; const vus = new Set();
+    for (const r0 of rows) {
+      const cle = String(r0.Title); if (vus.has(cle)) continue; vus.add(cle);
+      const f = Object.fromEntries(Object.entries(r0).filter(([n]) => use.includes(n)));
+      const e = ex.get(cle);
+      if (!e) { nouveaux.push({ cle, method: 'POST', url: `/sites/${sid}/lists/${lid}/items`, body: { fields: Object.fromEntries(Object.entries(f).filter(([, v]) => v != null).map(([n, v]) => [real[n], v])) } }); continue; }
+      const diff = Object.entries(f).filter(([n, v]) => gnorm(v, typ[n]) !== gnorm(e[1][real[n]], typ[n]));
+      if (diff.length) modifies.push({ cle, method: 'PATCH', url: `/sites/${sid}/lists/${lid}/items/${e[0]}/fields`, body: Object.fromEntries(diff.map(([n, v]) => [real[n], v])) });
+      else identiques++;
+    }
+    return { nouveaux, modifies, identiques, missing, total: rows.length };
+  }
+  async function gmaoSend(reqs) {
+    let ok = 0, wait = reqs.slice(); const ko = [], prog = () => window.dispatchEvent(new CustomEvent('gmao-progress', { detail: { done: ok + ko.length, total: reqs.length } }));
+    prog();
+    for (let tour = 0; tour < 8 && wait.length; tour++) {
+      const late = []; let pause = 0;
+      for (let i = 0; i < wait.length; i += 15) {
+        const lot = wait.slice(i, i + 15);
+        const res = await req('POST', '/$batch', { requests: lot.map((x, k) => ({ id: String(k), method: x.method, url: x.url, headers: { 'Content-Type': 'application/json' }, body: x.body })) });
+        (res.responses || []).forEach(sub => {
+          const s = +sub.status, x = lot[+sub.id];
+          if (s >= 200 && s < 300) ok++;
+          else if ([429, 503, 504].includes(s)) { late.push(x); pause = Math.max(pause, +((sub.headers || {})['Retry-After'] || 0)); }
+          else ko.push(`${x.cle} : ${s} ${String(((sub.body || {}).error || {}).message || '').slice(0, 150)}`);
+        });
+        prog(); if (pause) await new Promise(r => setTimeout(r, Math.min(60, pause) * 1000));
+      }
+      if (late.length) await new Promise(r => setTimeout(r, Math.min(60, 5 * (tour + 1)) * 1000));
+      wait = late;
+    }
+    wait.forEach(x => ko.push(`${x.cle} : limitation SharePoint persistante (relance l'envoi : il reprendra là où il s'est arrêté)`));
+    prog();
+    return { ok, ko };
+  }
+
   /* ---------- routeur ---------- */
   async function api(path, o) {
     o = o || {}; const method = (o.method || 'GET').toUpperCase();
@@ -409,13 +457,22 @@
       wait.forEach(x => ko.push(`${x.cle} : limitation SharePoint, relance l'import (les lignes déjà envoyées seront reconnues)`));
       return { ok, ko, missing: ENT_FIELDS.filter(w => !E.real[w]) };
     }
+    if (p === 'sp/gmao/plan' || p === 'sp/gmao/send') {
+      if (!st.acc) throw new Error('Non connecté à SharePoint');
+      const d = JSON.parse(o.body), plan = await gmaoPlan(d.liste, d.rows);
+      const bilan = { nouvelles: plan.nouveaux.length, modifiees: plan.modifies.length, identiques: plan.identiques, missing: plan.missing, lignes: plan.total };
+      if (p === 'sp/gmao/plan') return bilan;
+      if ((await role()) !== 'admin') throw new Error('Envoi réservé aux administrateurs (GS_Users)');
+      const r = await gmaoSend([...plan.nouveaux, ...plan.modifies]);
+      return { ...bilan, ok: r.ok, ko: r.ko };
+    }
     throw new Error('Non disponible dans la version web : ' + p);
   }
   window.StudioAPI = api;
 
   /* ---------- écran de connexion + masquage des outils PC ---------- */
   document.addEventListener('DOMContentLoaded', async () => {
-    const hide = document.createElement('style'); hide.textContent = '#gmaoBtn{display:none!important}'; document.head.append(hide);
+    const hide = document.createElement('style'); hide.textContent = ''; document.head.append(hide);
     try { await ready; } catch (e) { return; }
     if (st.acc) return;
     const ov = document.createElement('div');

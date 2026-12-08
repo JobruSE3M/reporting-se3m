@@ -10,13 +10,14 @@ spec = importlib.util.spec_from_file_location("g", ROOT / "outils" / "gmao_vers_
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
 champs = {t["liste"]: [list(c) for c in t["champs"]] for t in g.TYPES.values()}
+gmao = {t["liste"]: {"label": t["label"], "cle": t.get("cle", "id"), "signature": t["signature"]} for t in g.TYPES.values()}
 
 if OUT.exists():
     shutil.rmtree(OUT)
 shutil.copytree(ROOT / "web", OUT, ignore=shutil.ignore_patterns("envoi.*"))
 shutil.copy(ROOT / "web_extra" / "webapi.js", OUT / "webapi.js")
 conf = {"tenantId": cfg["tenantId"], "clientId": cfg["clientId"], "siteHost": cfg["siteHost"], "sitePath": cfg["sitePath"],
-        "graphBase": cfg["graphBase"], "champs": champs}
+        "graphBase": cfg["graphBase"], "champs": champs, "gmao": gmao}
 (OUT / "config.js").write_text("window.STUDIO_WEB_CONFIG = " + json.dumps(conf, ensure_ascii=False) + ";\n", "utf-8")
 h = (OUT / "index.html").read_text("utf-8")
 libs = ('<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>'
