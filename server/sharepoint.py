@@ -290,7 +290,8 @@ def to_local(v):
         return None
 
 
-def importer(nom, dest_dir):
+def frame(nom):
+    """Liste SharePoint -> DataFrame (colonnes dans l'ordre de l'export GMAO), sans aucun fichier."""
     import pandas as pd
     rows = items(nom)
     lid = list_id(nom)
@@ -333,12 +334,24 @@ def importer(nom, dest_dir):
         if n == "Title" and not export:
             label = c.get("displayName") or "Titre"
         data[label] = vals
-    df = pd.DataFrame(data)
-    dest = Path(dest_dir) / "SharePoint"
-    dest.mkdir(parents=True, exist_ok=True)
-    f = dest / f"{nom}.xlsx"
-    df.to_excel(f, index=False)
-    return {"file": f.name, "rows": len(df), "cols": len(df.columns)}
+    return pd.DataFrame(data)
+
+
+_frames = {}  # liste -> (heure, DataFrame) : copie en mémoire, jamais écrite sur disque
+FRAME_TTL = 300
+
+
+def lue(nom, force=False):
+    t = _frames.get(nom)
+    if force or not t or time.time() - t[0] > FRAME_TTL:
+        _frames[nom] = (time.time(), frame(nom))
+    return _frames[nom]
+
+
+def importer(nom, dest_dir=None):
+    """Relit la liste (en mémoire) ; aucun fichier créé. Même réponse qu'avant pour l'interface."""
+    t, df = lue(nom, True)
+    return {"file": nom + ".xlsx", "rows": len(df), "cols": len(df.columns), "stamp": t}
 
 
 # ------------------------------------------------------------------ configs partagées

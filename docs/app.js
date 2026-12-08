@@ -344,7 +344,7 @@
       L.append(h('h3', null, 'SharePoint'), S.sp.connected ? h('div', { class: 'hint' }, `Connecté : ${S.sp.user} (${S.sp.role})`) : h('div', { class: 'hint' }, 'Non connecté : clique sur « 🔌 SharePoint » en haut à droite.'),
         ...(S.sp.connected ? [siteBox, lst, h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { onclick: () => imp(lst.value) }, '⬇ Charger la liste'),
           h('button', { onclick: async () => { try { const r = await api('sp/pull', { method: 'POST' }); await refreshConfigs(); renderLeft(); toast(r.length + ' config(s) récupérée(s)'); } catch (e) { toast(e.message, true); } } }, '↻ Configs')),
-          h('div', { class: 'hint' }, 'Charge la liste dans le dossier data/SharePoint, puis elle devient la source (filtre le site avec « Site du rapport »).')] : []));
+          h('div', { class: 'hint' }, 'Lit la liste SharePoint en direct (aucun fichier créé), puis elle devient la source (filtre le site avec « Site du rapport »).')] : []));
     }
     const up = h('input', { type: 'file', accept: '.xlsx,.xlsm,.xls,.csv', style: 'display:none', onchange: async e => {
       const f = e.target.files[0]; if (!f) return;

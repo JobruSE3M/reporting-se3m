@@ -31,14 +31,50 @@ def roots():
     return [DATA] + [Path(f).expanduser() for f in settings().get("folders", [])]
 
 
+SP_PREFIX = "0:SharePoint/"
+
+
+def _virt(sid):
+    """Nom de la liste SharePoint si l'identifiant désigne une liste lue en direct (sans fichier), sinon None."""
+    if sid.startswith(SP_PREFIX) and sid.lower().endswith(".xlsx"):
+        nom = sid[len(SP_PREFIX):-5]
+        try:
+            from . import sharepoint as sp
+            if nom in sp.CATALOGUE:
+                return nom
+        except Exception:  # noqa
+            pass
+    return None
+
+
+def _virt_stamp(nom):
+    from . import sharepoint as sp
+    return sp.lue(nom)[0]
+
+
+def _virt_sheets(nom):
+    from . import sharepoint as sp
+    df = sp.lue(nom)[1]
+    rows = [list(df.columns)] + [[None if _isnull(v) else v for v in r] for r in df.itertuples(index=False, name=None)]
+    return {"Sheet1": pd.DataFrame(rows, dtype=object)}
+
+
 def list_sources():
     out = []
+    try:
+        from . import sharepoint as sp
+        if sp.token():
+            out += [{"id": f"{SP_PREFIX}{n}.xlsx", "name": n, "group": "Listes SharePoint"} for n in sp.CATALOGUE]
+    except Exception:  # noqa
+        pass
     for i, r in enumerate(roots()):
         if not r.exists():
             continue
         n = 0
         for p in sorted(r.rglob("*")):
             if p.is_file() and p.suffix.lower() in EXT and not p.name.startswith("~$"):
+                if i == 0 and p.relative_to(r).parts[0] == "SharePoint":
+                    continue  # anciennes copies de listes : remplacées par la lecture directe
                 out.append({"id": f"{i}:{p.relative_to(r).as_posix()}", "name": p.name,
                             "group": "Importés" if i == 0 else str(r)})
                 n += 1
@@ -352,14 +388,24 @@ def _read_xlsx(p):
 _diag = {}
 
 
-def load(sid):
+def _key(sid):
+    v = _virt(sid)
+    if v:
+        return ("sp", v, _virt_stamp(v))
     p = resolve(sid)
-    key = (str(p), p.stat().st_mtime)
+    return (str(p), p.stat().st_mtime)
+
+
+def load(sid):
+    v = _virt(sid)
+    key = _key(sid)
     if key in _cache:
         return _cache[key]
     natives = {}
     try:
-        if p.suffix.lower() == ".csv":
+        if v:
+            sheets = _virt_sheets(v)
+        elif (p := resolve(sid)).suffix.lower() == ".csv":
             sheets = {"CSV": _read_csv(p)}
         elif p.suffix.lower() in (".xlsx", ".xlsm"):
             sheets, natives = _read_xlsx(p)
@@ -435,8 +481,7 @@ def load(sid):
 
 def diag(sid):
     load(sid)
-    p = resolve(sid)
-    return _diag.get((str(p), p.stat().st_mtime), [])
+    return _diag.get(_key(sid), [])
 
 
 def _B(t, hdr):
