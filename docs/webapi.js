@@ -21,14 +21,27 @@
     if (st.acc) msalApp.setActiveAccount(st.acc);
   })();
 
-  async function token() {
+  let tokP = null;  /* une seule demande de jeton à la fois : évite « interaction_in_progress » quand plusieurs lectures partent ensemble */
+  function token() {
+    if (!tokP) tokP = tokenOnce().finally(() => { tokP = null; });
+    return tokP;
+  }
+  async function tokenOnce() {
     await ready;
     if (!st.acc) throw new Error('Non connecté : clique sur « SharePoint »');
     try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: st.acc })).accessToken; }
-    catch (e) { return (await msalApp.acquireTokenPopup({ scopes: SCOPES, account: st.acc })).accessToken; }
+    catch (e) {
+      try { return (await msalApp.acquireTokenPopup({ scopes: SCOPES, account: st.acc })).accessToken; }
+      catch (e2) { throw new Error('Session Microsoft expirée ou fenêtre bloquée : clique sur « SharePoint » pour te reconnecter (' + (e2.errorCode || e2.message) + ')'); }
+    }
   }
   async function login() {
     await ready;
+    if (loginP) return loginP;
+    return loginP = loginOnce().finally(() => { loginP = null; });
+  }
+  let loginP = null;
+  async function loginOnce() {
     const r = await msalApp.loginPopup({ scopes: SCOPES, prompt: 'select_account' });
     st.acc = r.account; msalApp.setActiveAccount(st.acc); st.role = null; st.lists = {}; st.site = null;
     return { ok: true };
