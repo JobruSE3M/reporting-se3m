@@ -201,7 +201,9 @@
       });
       let label = exportOf[n] || c.displayName || n;
       if (n === 'Title' && !champs) label = c.displayName || 'Titre';
-      raw[label] = vals; auto[label] = ty === 'date' ? 'date' : ty === 'number' ? 'number' : 'text';
+      let kind = ty;
+      if (nom === 'GS_Entries' && (n === 'DateDebut' || n === 'DateFin')) { kind = 'date'; for (let i = 0; i < vals.length; i++) if (vals[i]) vals[i] = String(vals[i]).slice(0, 10); }  /* dates saisies en texte (YYYY-MM-DD) : lues comme dates */
+      raw[label] = vals; auto[label] = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
     });
     st.data[nom] = { file: nom + '.xlsx', tables: { Sheet1: { n: rows.length, raw, auto } } };
     return { file: nom + '.xlsx', rows: rows.length, cols: order.length };

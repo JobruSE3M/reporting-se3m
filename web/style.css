@@ -139,3 +139,7 @@ table.dt th{background:#f3f5f7;color:#4b5563}
 #outline .ocnt{color:#838383;font-size:11px}
 #outline .oact{display:none;gap:2px}#outline .orow:hover .oact,#outline .orow.on .oact{display:flex}
 #outline .oact button{padding:0 4px;min-width:20px;height:20px;font-size:11px;line-height:1}
+
+#outline .othumb{position:relative;flex:none;background:#fff;border:1px solid #d1d5db;border-radius:2px;overflow:hidden}
+#outline .othumb i{position:absolute;display:block;border-radius:1px;opacity:.85}
+#outline .orow.on .othumb{border-color:#bacd00}

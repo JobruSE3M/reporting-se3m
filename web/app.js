@@ -108,6 +108,7 @@
     box.append(h('label', { class: 'chk', style: 'margin-right:10px', title: 'Logo, client, période et numéro de page en bas de chaque page (PDF et HTML)' }, h('input', { type: 'checkbox', checked: !!rep.footer, onchange: e => { rep.footer = e.target.checked; renderStage(); } }), 'Pied de page SE3M'), '📅 ', h('select', { title: 'Période affichée dans tout le rapport', onchange: e => { rep.period.mode = e.target.value; after(); } }, PMODES.map(([v, l]) => h('option', { value: v, selected: (rep.period.mode || 'none') === v }, l))));
     if (rep.period.mode === 'custom') box.append(h('input', { type: 'date', value: rep.period.from || '', onchange: e => { rep.period.from = e.target.value; after(); } }), '→', h('input', { type: 'date', value: rep.period.to || '', onchange: e => { rep.period.to = e.target.value; after(); } }));
     else if (P) box.append(h('span', { class: 'hint', style: 'margin:0 0 0 6px' }, `${Studio.frD(P.from)} → ${Studio.frD(P.to)}`));
+    if (P && P.cumFrom) box.append(h('span', { class: 'hint', style: 'margin:0 0 0 10px', title: 'Début du cumul : réglable dans « Période du rapport » (panneau de droite)' }, `Cumul : ${Studio.frD(P.cumFrom)} → ${Studio.frD(P.to)}`));
   }
 
   /* ---------- barre du haut ---------- */
@@ -331,12 +332,13 @@
   async function refreshConfigs() { S.configs = await api('configs'); }
   async function saveCfg() {
     const name = (S.cfg.client || '').trim(); if (!name) return toast('Donne un nom au client', true);
+    if ((S.configs || []).includes(name) && S.cfgOrigin !== name && !confirm('La config « ' + name + ' » existe déjà.\n\nL\'écraser avec ce rapport ?\n(Annule pour changer le nom du client et garder l\'ancienne.)')) return;
     let r; try { r = await api('configs/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(S.cfg) }); } catch (e) { return toast(e.message, true); }
-    await refreshConfigs(); renderLeft(); toast('Config « ' + name + ' » enregistrée' + (S.sp.connected && r.sp ? ' · ' + r.sp : ''), /SharePoint : (?!config)/.test(r.sp || ''));
+    S.cfgOrigin = name; await refreshConfigs(); renderLeft(); toast('Config « ' + name + ' » enregistrée' + (S.sp.connected && r.sp ? ' · ' + r.sp : ''), /SharePoint : (?!config)/.test(r.sp || ''));
   }
   async function loadCfg(name) {
     Studio.setHL(null);
-    S.cfg = await api('configs/' + encodeURIComponent(name)); S.pageIdx = 0; S.sel = null; S.cache = {}; S.metas = {}; S.cfg.source = S.cfg.source || { id: '', table: '' }; S.cfg.pages = S.cfg.pages && S.cfg.pages.length ? S.cfg.pages : [newPage('Rapport – {{client}} – {{mois}}')]; freeze();
+    S.cfgOrigin = name; S.cfg = await api('configs/' + encodeURIComponent(name)); S.pageIdx = 0; S.sel = null; S.cache = {}; S.metas = {}; S.cfg.source = S.cfg.source || { id: '', table: '' }; S.cfg.pages = S.cfg.pages && S.cfg.pages.length ? S.cfg.pages : [newPage('Rapport – {{client}} – {{mois}}')]; freeze();
     if (!S.cfg.report) S.cfg.report = { period: { mode: 'none' }, cumStart: '01-01', filters: [] };
     /* listes SharePoint : rechargées automatiquement à l'ouverture du rapport */
     if (S.sp.connected) {
@@ -533,6 +535,12 @@
     });
     fit(); renderOutline();
   }
+  const TH = { chart: '#2e6fe8', kpi: '#9bd04c', table: '#9aa3ad', text: '#d6dae0', image: '#e0b94a', period: '#c9d36a', plan: '#4aa3d8', sst: '#4aa3d8' };
+  function thumb(p) {  /* vignette : schéma de la mise en page (position et taille des blocs) */
+    const k = 0.05, d = h('span', { class: 'othumb', style: `width:${W * k}px;height:${H * k}px` });
+    p.blocks.forEach(b => d.append(h('i', { style: `left:${b.left * k}px;top:${b.top * k}px;width:${Math.max(2, b.w * k)}px;height:${Math.max(2, b.h * k)}px;background:${b.comment ? '#f6e58d' : (TH[b.type] || '#ccc')}` })));
+    return d;
+  }
   function pageTitle(p, i) {
     const t = p.blocks.find(b => b.type === 'text' && !b.comment && (b.html || '').replace(/<[^>]*>/g, '').trim());
     return t ? t.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : 'Page sans titre';
@@ -551,6 +559,7 @@
         ondragover: e => { if ([...e.dataTransfer.types].includes('text/x-page')) { e.preventDefault(); row.classList.add('over'); } },
         ondragleave: () => row.classList.remove('over'),
         ondrop: e => { const f = e.dataTransfer.getData('text/x-page'); row.classList.remove('over'); if (f !== '') { e.preventDefault(); move(+f, i); } } },
+        thumb(p),
         h('span', { class: 'onum' }, String(i + 1)),
         h('span', { class: 'otit', title: pageTitle(p, i), onclick: () => goPage(i) }, pageTitle(p, i)),
         h('span', { class: 'ocnt', title: 'Nombre de blocs' }, String(p.blocks.length)),
