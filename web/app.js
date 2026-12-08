@@ -190,10 +190,13 @@
   window.addEventListener('drop', e => { const f = e.dataTransfer && [...e.dataTransfer.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); addImageBlock(f); } });
 
   const SP_LISTS = ['GS_Gmao_Prev', 'GS_Gmao_Corr', 'GS_Devis', 'GS_Entries', 'GS_Planning', 'GS_PlanningSst', 'GS_Clients', 'GS_Meters', 'GS_Readings'];
-  const spOpts = () => S.sp.connected ? SP_LISTS.map(n => ['sp:' + n, '☁ SharePoint : ' + n + ' (relire)']) : [];
-  async function spFile(val) {  // « sp:GS_Xxx » -> relit la liste, renvoie l'id de fichier source
-    if (!String(val).startsWith('sp:')) return val;
-    const name = val.slice(3);
+  const isSpId = id => /^0:SharePoint\/.+\.xlsx$/i.test(id || '');
+  const fileSrcs = () => S.srcs.filter(x => !isSpId(x.id));  /* fichiers importés / dossiers : les listes SharePoint sont proposées à part */
+  const spOpts = () => S.sp.connected ? SP_LISTS.map(n => ['0:SharePoint/' + n + '.xlsx', '☁ ' + n]) : S.srcs.filter(x => isSpId(x.id)).map(x => [x.id, '☁ ' + x.name.replace(/\.xlsx$/i, '')]);
+  async function spFile(val) {  // liste SharePoint choisie -> relit la liste, renvoie l'id de la source
+    const m = isSpId(val) ? /^0:SharePoint\/(.+)\.xlsx$/i.exec(val) : null;
+    if (!m && !String(val).startsWith('sp:')) return val;
+    const name = m ? m[1] : val.slice(3);
     busy('Lecture de ' + name + ' sur SharePoint…');
     try { const r = await api('sp/import?list=' + encodeURIComponent(name), { method: 'POST' }); await refreshSources(); S.metas = {}; S.cache = {}; return '0:SharePoint/' + r.file; }
     catch (e) { toast(e.message, true); return ''; } finally { busy(); }
@@ -387,8 +390,8 @@
       e.target.value = '';
     } });
     const grp = {};
-    S.srcs.forEach(s => (grp[s.group] = grp[s.group] || []).push(s));
-    const srcSel = h('select', { onchange: async e => loadSource(await spFile(e.target.value)) }, h('option', { value: '' }, '— choisir un fichier —'), S.sp.connected ? h('optgroup', { label: 'SharePoint (relire la liste)' }, spOpts().map(([v, l]) => h('option', { value: v }, l))) : '',
+    fileSrcs().forEach(s => (grp[s.group] = grp[s.group] || []).push(s));
+    const srcSel = h('select', { onchange: async e => loadSource(await spFile(e.target.value)) }, h('option', { value: '' }, '— choisir un fichier —'), spOpts().length ? h('optgroup', { label: 'Listes SharePoint (relues à la sélection)' }, spOpts().map(([v, l]) => h('option', { value: v, selected: v === S.cfg.source.id }, l))) : '',
       Object.entries(grp).map(([g, l]) => h('optgroup', { label: g }, l.map(s => h('option', { value: s.id, selected: s.id === S.cfg.source.id }, s.name)))));
     const metas = S.metas[S.cfg.source.id] || [];
     const tSel = h('select', { onchange: e => { freeze(); S.cfg.source.table = e.target.value; S.cache = {}; renderLeft(); renderStage(); } },
@@ -760,7 +763,7 @@
     if (isData(b)) {  // source propre à CE bloc (n'affecte jamais les autres)
       const src = b.src = (b.src && b.src.id) ? b.src : { id: S.cfg.source.id, table: S.cfg.source.table };
       R.append(h('h3', null, 'Source de ce bloc'),
-        selectEl(src, 'id', [['', '— choisir un fichier —'], ...S.srcs.map(x => [x.id, x.name]), ...spOpts()], async () => { src.id = await spFile(src.id); const m = await getMeta(src.id).catch(() => []); src.table = m[0]?.id || ''; S.cache = {}; re(); }),
+        selectEl(src, 'id', [['', '— choisir un fichier —'], ...fileSrcs().map(x => [x.id, x.name]), ...spOpts()], async () => { src.id = await spFile(src.id); const m = await getMeta(src.id).catch(() => []); src.table = m[0]?.id || ''; S.cache = {}; re(); }),
         selectEl(src, 'table', (S.metas[src.id] || []).map(x => [x.id, `${x.id} (${x.n} lignes)`]), () => { re(); }));
     }
 
