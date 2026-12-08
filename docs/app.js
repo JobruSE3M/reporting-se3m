@@ -44,13 +44,19 @@
   const overQ = id => '&over=' + encodeURIComponent(JSON.stringify((S.cfg.overrides || {})[id] || {})) + '&hdr=' + encodeURIComponent(JSON.stringify((S.cfg.hdrRows || {})[id] || {}));
   async function getMeta(id) {
     if (!id) return [];
-    if (!S.metas[id]) S.metas[id] = await api('tables?src=' + encodeURIComponent(id) + overQ(id));
+    if (!S.metas[id]) { const m = await api('tables?src=' + encodeURIComponent(id) + overQ(id)); derivedMeta(id, m); S.metas[id] = m; }
     return S.metas[id];
   }
+  /* colonnes dérivées : « niveau N » d'une colonne en chemin (ex. Localisation « ESSEC, BÂTIMENT A, R+1 » -> niveau 2 = BÂTIMENT A) */
+  const derivedOf = (sid, tid) => ((S.cfg && S.cfg.derived) || []).filter(d => d.src === sid && (!tid || d.table === tid));
+  const partOf = (v, d) => { if (v == null || v === '') return null; const p = String(v).split(d.sep || ',').map(x => x.trim()).filter(x => x !== ''); return p[d.n - 1] != null ? p[d.n - 1] : null; };
+  function derivedMeta(sid, metas) { derivedOf(sid).forEach(d => { const t = metas.find(x => x.id === d.table); if (t && !t.cols.some(c => c.name === d.name)) t.cols.push({ name: d.name, type: 'text', kind: 'text', auto: 'text' }); }); }
+  function derivedData(sid, tid, t) { derivedOf(sid, tid).forEach(d => { if (t && t.columns && d.from in t.columns) { t.columns[d.name] = t.columns[d.from].map(v => partOf(v, d)); if (t.types) t.types[d.name] = 'text'; } }); return t; }
+  async function derivedReload() { S.metas = {}; S.cache = {}; const ids = new Set([S.cfg.source.id]); S.cfg.pages.forEach(p => p.blocks.forEach(b => { if (b.src && b.src.id) ids.add(b.src.id); })); for (const i of ids) if (i) await getMeta(i).catch(() => { }); renderAll(); }
   async function ensureTable(b) {
     const s = effSrc(b); if (!s.id || !s.table) return null;
     const key = Studio.tkey(b, S.cfg);
-    if (!S.cache[key]) S.cache[key] = await api(`table?src=${encodeURIComponent(s.id)}&table=${encodeURIComponent(s.table)}${overQ(s.id)}`);
+    if (!S.cache[key]) S.cache[key] = derivedData(s.id, s.table, await api(`table?src=${encodeURIComponent(s.id)}&table=${encodeURIComponent(s.table)}${overQ(s.id)}`));
     return S.cache[key];
   }
   const metaOf = b => { const s = effSrc(b); return ((S.metas[s.id] || []).find(t => t.id === s.table) || { cols: [] }).cols; };
@@ -405,8 +411,16 @@
       cur ? [h('label', { class: 'f' }, 'Ligne des en-têtes (n° de ligne Excel)'),
         h('div', { class: 'row' }, h('input', { type: 'number', min: 1, value: cur.hdr, style: 'width:80px', onchange: e => setHdr(cur, e.target.value) }),
           h('button', { onclick: () => setHdr(cur, '') }, 'Auto (' + cur.autoHdr + ')')), h('div', { class: 'hint' }, cur.role === 'native' ? 'Tableau Excel natif : plage exacte.' : ''),
+        h('h3', null, 'Niveaux d\'une colonne (ex. localisation)'), h('div', { class: 'hint' }, 'Découpe une colonne « A, B, C » : le niveau 2 donne B. La nouvelle colonne s\'utilise partout (graphiques, tableaux, filtres).'),
+        (derivedOf(S.cfg.source.id, cur.id)).map((d, i) => h('div', { class: 'card2 row', style: 'padding:4px 6px;margin:3px 0;align-items:center' }, h('span', { style: 'flex:1;font-size:12px' }, `${d.name} ← ${d.from}, niveau ${d.n}`), h('button', { class: 'dng', onclick: () => { S.cfg.derived = S.cfg.derived.filter(x => x !== d); derivedReload(); } }, '✕'))),
+        (() => {
+          const col = h('select', null, cur.cols.filter(c => c.kind === 'text').map(c => h('option', { value: c.name, selected: c.name === 'Localisation' }, c.name)));
+          const sep = h('input', { type: 'text', value: ',', style: 'width:40px', title: 'Séparateur' }), nn = h('input', { type: 'number', min: 1, value: 2, style: 'width:50px', title: 'Niveau' });
+          return h('div', { class: 'row', style: 'flex-wrap:wrap;gap:4px' }, col, h('span', { class: 'hint' }, 'sép.'), sep, h('span', { class: 'hint' }, 'niveau'), nn,
+            h('button', { onclick: () => { if (!col.value) return; const n = Math.max(1, +nn.value || 1), d = { src: S.cfg.source.id, table: cur.id, from: col.value, sep: sep.value || ',', n, name: col.value + ' (niv. ' + n + ')' }; S.cfg.derived = S.cfg.derived || []; if (S.cfg.derived.some(x => x.src === d.src && x.table === d.table && x.name === d.name)) return toast('Ce niveau existe déjà', true); S.cfg.derived.push(d); derivedReload(); } }, '+ Ajouter'));
+        })(),
         h('h3', null, 'Formats des colonnes'), h('div', { class: 'hint' }, 'Détection automatique. Corrige si besoin : mémorisé pour ce client.'),
-        cur.cols.map(c => {
+        cur.cols.filter(c => !derivedOf(S.cfg.source.id, cur.id).some(d => d.name === c.name)).map(c => {
           const ov = (((S.cfg.overrides || {})[S.cfg.source.id] || {})[cur.id] || {})[c.name];
           return h('div', { class: 'card2', style: 'padding:4px 6px;margin:3px 0' }, h('div', { style: 'font-size:12px;margin-bottom:2px' }, h('span', { class: 'badge ' + c.type }, ICON[c.kind] || 'abc'), ' ', c.name, ov ? ' ✎' : ''),
             h('select', { onchange: e => setOverride(S.cfg.source.id, cur.id, c.name, e.target.value) }, h('option', { value: '' }, 'Auto → ' + kindLabel(c.auto)), KINDS.map(([v, l]) => h('option', { value: v, selected: ov === v }, l))));
