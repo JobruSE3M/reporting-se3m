@@ -259,6 +259,16 @@
   }
   const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 
+  /* ---------- import d'historique -> GS_Entries ---------- */
+  const L_ENT = 'GS_Entries', ENT_KEYS = ['Title', 'DateDebut', 'Client', 'EntryType', 'Operations'];
+  const ENT_FIELDS = ['Title', 'DateDebut', 'DateFin', 'Client', 'Localisation', 'EntryType', 'Operations', 'Actions', 'Commentaire', 'Impact', 'CRI', 'Intervenant', 'LotTechnique', 'HeureAppel', 'HeureArrivee', 'HeureDepart', 'Societe', 'Lot', 'UserId'];
+  async function entriesCols() {
+    const lid = await listId(L_ENT); if (!lid) throw new Error(`Liste « ${L_ENT} » introuvable sur le site SharePoint`);
+    const cols = await columns(L_ENT), real = resolveCols(cols, ENT_FIELDS);
+    const dates = new Set(Object.keys(real).filter(w => cols.some(c => c.name === real[w] && c.dateTime)));
+    return { lid, real, dates };
+  }
+
   /* ---------- routeur ---------- */
   async function api(path, o) {
     o = o || {}; const method = (o.method || 'GET').toUpperCase();
@@ -364,6 +374,40 @@
       if (found) await req('PATCH', `/sites/${await siteId()}/lists/${lid}/items/${found[0]}/fields`, fields);
       else await req('POST', `/sites/${await siteId()}/lists/${lid}/items`, { fields: { Title: key, ...fields } });
       return { ok: true };
+    }
+    if (p === 'sp/entries/info') {
+      const E = await entriesCols(), sel = ENT_KEYS.filter(w => E.real[w]).map(w => E.real[w]).join(',');
+      const existing = (await items(L_ENT, sel)).map(([, f]) => Object.fromEntries(ENT_KEYS.filter(w => E.real[w]).map(w => [w, f[E.real[w]]])));
+      let clients = []; try { clients = [...new Set((await items('GS_Clients', 'Title')).map(([, f]) => String(f.Title || '').trim()).filter(Boolean))].sort(); } catch (e) { }
+      return { clients, existing, missing: ENT_FIELDS.filter(w => !E.real[w]), dateCols: [...E.dates], user: st.acc && st.acc.username };
+    }
+    if (p === 'sp/entries/add') {  /* AJOUT seulement : jamais de modification ni de suppression */
+      if (!st.acc) throw new Error('Non connecté à SharePoint');
+      if ((await role()) !== 'admin') throw new Error('Import réservé aux administrateurs (GS_Users)');
+      const rows = JSON.parse(o.body).rows, E = await entriesCols(), base = `/sites/${await siteId()}/lists/${E.lid}/items`;
+      let wait = rows.map(r => {
+        const f = {};
+        Object.entries(r).forEach(([w, v]) => { if (!E.real[w] || v == null || v === '') return; f[E.real[w]] = E.dates.has(w) && String(v).length === 10 ? v + 'T12:00:00Z' : v; });
+        return { cle: String(r.Title || ''), body: { fields: f } };
+      });
+      let ok = 0; const ko = [];
+      for (let tour = 0; tour < 6 && wait.length; tour++) {
+        const late = [];
+        for (let i = 0; i < wait.length; i += 20) {
+          const lot = wait.slice(i, i + 20);
+          const res = await req('POST', '/$batch', { requests: lot.map((x, k) => ({ id: String(k), method: 'POST', url: base, headers: { 'Content-Type': 'application/json' }, body: x.body })) });
+          (res.responses || []).forEach(sub => {
+            const s = +sub.status, x = lot[+sub.id];
+            if (s >= 200 && s < 300) ok++;
+            else if ([429, 503, 504].includes(s)) late.push(x);
+            else ko.push(`${x.cle} : ${s} ${String(((sub.body || {}).error || {}).message || '').slice(0, 150)}`);
+          });
+        }
+        if (late.length) await new Promise(r => setTimeout(r, 3000 * (tour + 1)));
+        wait = late;
+      }
+      wait.forEach(x => ko.push(`${x.cle} : limitation SharePoint, relance l'import (les lignes déjà envoyées seront reconnues)`));
+      return { ok, ko, missing: ENT_FIELDS.filter(w => !E.real[w]) };
     }
     throw new Error('Non disponible dans la version web : ' + p);
   }

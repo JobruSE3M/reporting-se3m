@@ -153,6 +153,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, sp.plannings(q.get("fresh") == "1"))
             if p == "lists":
                 return self.send(200, sp.CATALOGUE)
+            if p == "entries/info" and method == "GET":
+                return self.send(200, sp.entries_info())
+            if p == "entries/add" and method == "POST":
+                if not sp.token():
+                    return self.send(401, {"error": "Non connecté à SharePoint : clique sur « 🔌 SharePoint »."})
+                if sp.role() != "admin":
+                    return self.send(403, {"error": "Import réservé aux administrateurs (GS_Users)"})
+                d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                return self.send(200, sp.entries_add(d["rows"]))
             if p == "import" and method == "POST":
                 return self.send(200, sp.importer(q["list"], sources.DATA))
             if p == "pull" and method == "POST":

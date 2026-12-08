@@ -456,3 +456,72 @@ def plannings(fresh=False):
             pass
     _plans.update(t=time.time(), v=out)
     return out
+
+
+# ------------------------------------------------------------------ import d'historique -> GS_Entries
+LISTE_ENTRIES = "GS_Entries"
+CHAMPS_ENTRIES = ["Title", "DateDebut", "DateFin", "Client", "Localisation", "EntryType", "Operations", "Actions", "Commentaire",
+                  "Impact", "CRI", "Intervenant", "LotTechnique", "HeureAppel", "HeureArrivee", "HeureDepart", "Societe", "Lot", "UserId"]
+CLES_ENTRIES = ["Title", "DateDebut", "Client", "EntryType", "Operations"]  # pour repérer les doublons
+
+
+def _cols_entries():
+    lid = list_id(LISTE_ENTRIES)
+    if not lid:
+        raise LookupError(f"Liste « {LISTE_ENTRIES} » introuvable sur le site SharePoint")
+    cols = req("GET", f"/sites/{site_id()}/lists/{lid}/columns", params={"$top": 500}).get("value", [])
+    real = resolve(LISTE_ENTRIES, CHAMPS_ENTRIES)
+    dates = {w for w, n in real.items() for c in cols if c["name"] == n and "dateTime" in c}
+    return lid, real, dates
+
+
+def entries_info():
+    """Clients connus (GS_Clients), lignes déjà présentes (clés de doublon) et colonnes manquantes de GS_Entries."""
+    _lid, real, dates = _cols_entries()
+    sel = ",".join(real[w] for w in CLES_ENTRIES if w in real)
+    existing = [{w: f.get(real[w]) for w in CLES_ENTRIES if w in real} for _, f in items(LISTE_ENTRIES, sel)]
+    try:
+        clients = sorted({str(f.get("Title") or "").strip() for _, f in items("GS_Clients", "Title")} - {""})
+    except LookupError:
+        clients = []
+    return {"clients": clients, "existing": existing, "missing": [w for w in CHAMPS_ENTRIES if w not in real],
+            "dateCols": sorted(dates), "user": utilisateur()}
+
+
+def entries_add(rows):
+    """AJOUTE des lignes dans GS_Entries (jamais de modification ni de suppression). rows = [{champ: valeur}]."""
+    lid, real, dates = _cols_entries()
+    base = f"/sites/{site_id()}/lists/{lid}/items"
+    reqs = []
+    for r in rows:
+        f = {}
+        for w, v in r.items():
+            if w not in real or v in (None, ""):
+                continue
+            if w in dates and len(str(v)) == 10:
+                v = str(v) + "T12:00:00Z"  # midi UTC : pas de décalage de jour avec le fuseau
+            f[real[w]] = v
+        reqs.append({"cle": str(r.get("Title", "")), "body": {"fields": f}})
+    ok, ko, attente = 0, [], reqs
+    for tour in range(6):
+        retard = []
+        for i in range(0, len(attente), 20):
+            lot = attente[i:i + 20]
+            body = {"requests": [{"id": str(k), "method": "POST", "url": base, "headers": {"Content-Type": "application/json"}, "body": x["body"]}
+                                 for k, x in enumerate(lot)]}
+            res = req("POST", "/$batch", json=body) or {}
+            for sub in res.get("responses", []):
+                stt, x = int(sub["status"]), lot[int(sub["id"])]
+                if 200 <= stt < 300:
+                    ok += 1
+                elif stt in (429, 503, 504):
+                    retard.append(x)
+                else:
+                    ko.append(f"{x['cle']} : {stt} {str((sub.get('body') or {}).get('error', {}).get('message', ''))[:150]}")
+        if not retard:
+            break
+        time.sleep(min(30, 3 * (tour + 1)))
+        attente = retard
+    else:
+        ko += [f"{x['cle']} : limitation SharePoint, relance l'import (les lignes déjà envoyées seront reconnues)" for x in retard]
+    return {"ok": ok, "ko": ko, "missing": [w for w in CHAMPS_ENTRIES if w not in real]}

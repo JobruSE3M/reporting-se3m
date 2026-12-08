@@ -154,3 +154,12 @@ Sur le PC qui héberge : double-clic sur `lancer_reseau.bat` (ouvre le port 8765
 - `python outils/build_web.py` construit `docs/` : le même studio, sans serveur Python. Connexion Microsoft dans le navigateur (MSAL), lecture/écriture des listes SharePoint via Graph, import Excel/CSV simple (SheetJS). Rôles par compte (GS_Users), configs dans GS_StudioConfigs, commentaires dans GS_StudioComments.
 - À faire une fois dans Azure (app Gsite-SE3M → Authentification → plateforme **Application monopage**) : ajouter l'URI de redirection `https://<compte>.github.io/<depot>/` (avec le « / » final).
 - Pas dans la version web : envoi GMAO (reste sur PC), détection avancée de plusieurs tableaux par feuille Excel (utiliser la version PC pour ces fichiers).
+
+## Importer un ancien historique dans GS_Entries (08/12/2026)
+Bouton **📥 Historique** (PC et version web). Remplace l'outil « Fusion historique ».
+1. Choisis le fichier (.xlsx, .xls, .csv) : faits marquants, astreintes, sous-traitants, historique fusionné ou export GSite. Feuille et ligne d'en-têtes détectées (modifiables).
+2. Vérifie les correspondances colonne du fichier → champ GS_Entries (pré-remplies), le type et le client par défaut. Mémorisé pour les fichiers qui ont les mêmes colonnes.
+3. Fais correspondre les clients inconnus de GS_Clients (sinon invisibles dans GSite) et les types non reconnus.
+4. « Comparer avec SharePoint » : lignes déjà présentes et doublons ignorés, lignes sans date début rejetées (n° de ligne Excel affiché).
+5. « Télécharger le CSV » pour contrôler, puis « Ajouter N lignes » (admins seulement). Ajout seulement, rien n'est modifié ni supprimé ; un réimport ne crée pas de doublon (Title = hist_…).
+Après un import : les utilisateurs de GSite doivent recharger la page avant de saisir (GSite réécrit la liste depuis ce qu'il a en mémoire).
