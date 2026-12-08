@@ -47,7 +47,7 @@
   function usedCols(b) {
     const s = new Set();
     const add = c => { if (c) s.add(c); };
-    add(b.x); add(b.timeCol); add(b.splitBy); add(b.cat); add(b.val); add(b.groupBy); add(b.sortCol);
+    add(b.x); add(b.timeCol); add(b.splitBy); add(b.cat); add(b.val); add(b.groupBy); add(b.groupBy2); add(b.sortCol);
     (b.series || []).forEach(x => add(x.col));
     (b.columns || []).forEach(add);
     (b.filters || []).forEach(f => add(f.col));
@@ -426,12 +426,20 @@
 
   function dataTableHTML(b, t, ctx) {
     const idx0 = blockIdx(b, t, ctx);
-    const cols = (b.columns && b.columns.length ? b.columns : Object.keys(t.columns)).filter(c => c in t.columns);
+    const cols0 = (b.columns && b.columns.length ? b.columns : Object.keys(t.columns)).filter(c => c in t.columns);
+    const g1 = b.groupBy && b.groupBy in t.columns ? b.groupBy : null, g2 = g1 && b.groupBy2 && b.groupBy2 in t.columns && b.groupBy2 !== g1 ? b.groupBy2 : null;
+    const cols = g1 && b.addCount ? [...cols0, '__n'] : cols0;  /* « __n » = colonne Nombre de lignes (regroupement) */
     let rows;
-    if (b.groupBy && b.groupBy in t.columns) {
-      const gr = groups(t, idx0, b.groupBy, b.gran);
-      rows = gr.keys.map(k => cols.map(c => c === b.groupBy ? labelOf(k, t, c, b.gran, b)
-        : agg(gr.m.get(k).map(i => t.columns[c][i]), t.types[c] === 'numeric' ? (b.agg || 'sum') : 'count')));
+    if (g1) {
+      const gr = groups(t, idx0, g1, b.gran), lines = [];
+      gr.keys.forEach(k => {
+        const ix = gr.m.get(k);
+        if (!g2) return lines.push({ k, ix });
+        const m2 = new Map(); ix.forEach(i => { const v = t.columns[g2][i], kk = v == null ? '' : String(v); (m2.get(kk) || m2.set(kk, []).get(kk)).push(i); });
+        [...m2.keys()].sort().forEach(kk => lines.push({ k, ix: m2.get(kk) }));
+      });
+      rows = lines.map(L => cols.map(c => c === '__n' ? L.ix.length : c === g1 ? labelOf(L.k, t, c, b.gran, b) : c === g2 ? t.columns[g2][L.ix[0]]
+        : agg(L.ix.map(i => t.columns[c][i]), t.types[c] === 'numeric' ? (b.agg || 'sum') : 'count')));
     } else rows = idx0.map(i => { const r = cols.map(c => t.columns[c][i]); r.__i = i; return r; });
     const hs = hlSet(b, t, ctx);
     if (b.sortCol && cols.includes(b.sortCol)) {
@@ -442,7 +450,7 @@
     const cf = c => ({ ...b, ...((b.colFmt || {})[c] || {}) });
     const f = (v, c) => typeof v === 'number' ? fmtNum(v, { format: cf(c).format, unit: (b.colFmt || {})[c] ? cf(c).unit : '' }) : (t.types[c] === 'date' && v ? esc(fmtDate(v, cf(c))) : esc(v));
     const nm = b.colNames || {}, dr = ctx && ctx.editable ? ' draggable="true" title="Glisse pour changer l\'ordre" style="cursor:grab"' : '';
-    return '<table class="dt"><thead><tr>' + cols.map(c => `<th data-col="${esc(c)}"${dr}>${esc(nm[c] || c)}</th>`).join('') + '</tr></thead><tbody>' +
+    return '<table class="dt"><thead><tr>' + cols.map(c => `<th data-col="${esc(c)}"${dr}>${esc(nm[c] || (c === '__n' ? 'Nombre' : c))}</th>`).join('') + '</tr></thead><tbody>' +
       rows.map(r => `<tr${hs && r.__i != null && !hs.has(r.__i) ? ' style="opacity:.3"' : ''}>` + r.map((v, j) => { const rc = (typeof v === 'number' && (!b.ruleCol || b.ruleCol === cols[j])) ? ruleColor(b, v) : ''; return `<td class="${typeof v === 'number' ? 'n' : ''}"${rc ? ` style="color:${esc(rc)};font-weight:600"` : ''}>${f(v, cols[j])}</td>`; }).join('') + '</tr>').join('') + '</tbody></table>';
   }
 

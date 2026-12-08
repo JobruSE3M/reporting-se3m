@@ -825,8 +825,8 @@
           chk(b, 'header', 'Première ligne = en-tête', up, true), F('Taille du texte', numI(b, 'fontSize', '13', up)), h('div', { class: 'hint' }, 'Clique dans une cellule du tableau pour la saisir.'));
       } else {
         R.append(h('label', { class: 'f' }, 'Colonnes (cocher, glisser ⠿ pour l\'ordre, renommer)'), colsUI(b, cols, up),
-          F('Regrouper par (optionnel)', selectEl(b, 'groupBy', colOpts(cols), up)), F('Si date : regrouper par', selectEl(b, 'gran', GRANS, up)), F('Agrégat des colonnes numériques', selectEl(b, 'agg', AGG, up, 'sum')),
-          h('div', { class: 'row' }, F('Trier par', selectEl(b, 'sortCol', colOpts(cols), up)), F('Sens', selectEl(b, 'sortDir', [['asc', '↑'], ['desc', '↓']], up, 'asc'))),
+          F('Regrouper par (optionnel)', selectEl(b, 'groupBy', colOpts(cols), up)), b.groupBy ? F('Puis par (optionnel)', selectEl(b, 'groupBy2', colOpts(cols), up)) : '', b.groupBy ? chk(b, 'addCount', 'Ajouter une colonne « Nombre » (nb de lignes par groupe)', up, false) : '', F('Si date : regrouper par', selectEl(b, 'gran', GRANS, up)), F('Agrégat des colonnes numériques', selectEl(b, 'agg', AGG, up, 'sum')),
+          h('div', { class: 'row' }, F('Trier par', selectEl(b, 'sortCol', [...colOpts(cols), ...(b.groupBy && b.addCount ? [['__n', 'Nombre']] : [])], up)), F('Sens', selectEl(b, 'sortDir', [['asc', '↑'], ['desc', '↓']], up, 'asc'))),
           F('Nombre de lignes max', numI(b, 'limit', '20', up)), rulesUI(b, up, re, cols, true), F('Format des dates', selectEl(b, 'dayFmt', DAYFMT, up, 'full')), F('Format des mois (si regroupé)', selectEl(b, 'dateFmt', [['long', 'janvier 2025'], ['short', 'janv. 25'], ['num', '01/2025'], ['mono', 'janv.']], up, 'long')), F('Format nombres', selectEl(b, 'format', FMT, up, 'auto')), F('Taille du texte', numI(b, 'fontSize', '13', up)));
       }
     }
