@@ -109,7 +109,9 @@
     const b = factory(btn.dataset.add);
     S.cfg.pages[S.pageIdx].blocks.push(b); S.sel = b.id; renderStage(); renderRight();
   });
-  $('#addPage').onclick = () => { S.cfg.pages.push(newPage('Titre de la page')); S.pageIdx = S.cfg.pages.length - 1; renderStage(); };
+  $('#addPage').onclick = () => insertPage(S.pageIdx + 1);
+  function insertPage(at) { at = Math.max(0, Math.min(at, S.cfg.pages.length)); S.cfg.pages.splice(at, 0, newPage('Titre de la page')); S.pageIdx = at; S.sel = null; renderStage(); renderRight(); goPage(at); }
+  function goPage(i) { S.pageIdx = i; renderOutline(); const l = document.querySelectorAll('#stage .plabel')[i]; if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   $('#delPage').onclick = () => {
     if (S.cfg.pages.length < 2 || !confirm('Supprimer cette page ?')) return;
     S.cfg.pages.splice(S.pageIdx, 1); S.pageIdx = Math.max(0, S.pageIdx - 1); S.sel = null; renderStage(); renderRight();
@@ -135,7 +137,7 @@
     }
   });
   function copyBlock() { const b = curBlock(); if (!b) return toast('Sélectionne une carte d\'abord', true); S.clip = JSON.parse(JSON.stringify(b)); S.clipFresh = true; toast('Carte copiée (Ctrl+V ou bouton Coller)'); renderRight(); }
-  document.addEventListener('copy', () => { S.clipFresh = false; }); /* une copie de texte normale reprend la main sur le Ctrl+V */
+  document.addEventListener('copy', () => { S.clipFresh = false; }); window.addEventListener('blur', () => { S.clipFresh = false; }); /* une copie de texte normale reprend la main sur le Ctrl+V */
   function pasteBlock() {
     if (!S.clip || isRo()) return toast(S.clip ? 'Lecture seule' : 'Rien à coller : copie une carte d\'abord', true);
     const c = JSON.parse(JSON.stringify(S.clip)); c.id = uid(); c.left = Math.min(c.left + 20, W - 40); c.top = Math.min(c.top + 20, H - 40); S.clip.left = c.left; S.clip.top = c.top;
@@ -161,6 +163,7 @@
     if (S.preview) return;
     const inField = !!e.target.closest('input,textarea,select,[contenteditable="true"]');
     if (inField && !(S.clip && S.clipFresh)) return;  /* dans un champ : collage normal, sauf juste après « Copier la carte » */
+    if (S.clip && S.clipFresh) { pasteBlock(); e.preventDefault(); return; }  /* « Copier la carte » vient d'être fait : il prime sur une image restée dans le presse-papiers */
     const img = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.kind === 'file' && i.type.startsWith('image/'));
     if (img) { addImageBlock(img.getAsFile()); e.preventDefault(); return; }
     if (S.clip) { pasteBlock(); e.preventDefault(); }
@@ -324,7 +327,7 @@
 
   /* ---------- panneau gauche ---------- */
   async function renderLeft() {
-    const L = $('#left'); L.innerHTML = '';
+    const L = $('#leftBody'); L.innerHTML = '';
     const cs = h('select', { onchange: e => e.target.value === '' ? (S.cfg = newCfg(), S.sel = null, S.cache = {}, renderAll(), histReset()) : loadCfg(e.target.value) },
       h('option', { value: '' }, '— nouveau client —'), S.configs.map(n => h('option', { value: n, selected: n === S.cfg.client }, n)));
     L.append(h('h3', null, 'Client / configuration'), cs,
@@ -488,12 +491,44 @@
       const mv = d => () => { const n = pi + d; if (n < 0 || n >= S.cfg.pages.length) return; const pg2 = S.cfg.pages; [pg2[pi], pg2[n]] = [pg2[n], pg2[pi]]; S.pageIdx = n; S.sel = null; renderStage(); renderRight(); };
       const lab = h('div', { class: 'plabel', style: `width:${W * S.k}px` }, h('button', { class: 'pmv', title: 'Monter la page', disabled: pi === 0, onclick: mv(-1) }, '↑'), h('button', { class: 'pmv', title: 'Descendre la page', disabled: pi === S.cfg.pages.length - 1, onclick: mv(1) }, '↓'), ` Page ${pi + 1}`, pi === S.pageIdx ? ' (active : les nouveaux blocs arrivent ici)' : '');
       const wrap = h('div', { class: 'pagewrap' });
-      const pg = h('div', { class: 'page', style: `width:${W}px;height:${H}px`, onmousedown: e => { if (S.pageIdx !== pi) { S.pageIdx = pi; document.querySelectorAll('.plabel').forEach((l, i) => l.lastChild.textContent = i === pi ? ' (active : les nouveaux blocs arrivent ici)' : ''); } if (e.target === pg) select(null); } });
+      const pg = h('div', { class: 'page', style: `width:${W}px;height:${H}px`, onmousedown: e => { if (S.pageIdx !== pi) { S.pageIdx = pi; document.querySelectorAll('.plabel').forEach((l, i) => l.lastChild.textContent = i === pi ? ' (active : les nouveaux blocs arrivent ici)' : ''); renderOutline(); } if (e.target === pg) select(null); } });
       wrap.append(pg); st.append(lab, wrap);
       p.blocks.forEach(b => pg.append(blockEl(b)));
       Studio.addFooter(pg, S.cfg, pi, S.cfg.pages.length, 'logo_se3m.png');
     });
-    fit();
+    fit(); renderOutline();
+  }
+  function pageTitle(p, i) {
+    const t = p.blocks.find(b => b.type === 'text' && !b.comment && (b.html || '').replace(/<[^>]*>/g, '').trim());
+    return t ? t.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : 'Page sans titre';
+  }
+  /* plan du rapport : liste des pages (clic = aller, glisser = réordonner, ＋ = insérer une page après) */
+  function renderOutline() {
+    const o = $('#outline'); if (!o || !S.cfg) return; o.innerHTML = '';
+    const pgs = S.cfg.pages, ro = isRo();
+    const move = (from, to) => { if (to < 0 || to >= pgs.length || from === to) return; const [x] = pgs.splice(from, 1); pgs.splice(to, 0, x); S.pageIdx = to; S.sel = null; renderStage(); renderRight(); goPage(to); };
+    o.append(h('h3', null, 'Plan du rapport (' + pgs.length + ' pages)'));
+    const list = h('div', { class: 'olist' });
+    pgs.forEach((p, i) => {
+      const row = h('div', { class: 'orow' + (i === S.pageIdx ? ' on' : ''), draggable: ro ? 'false' : 'true',
+        ondragstart: e => { e.dataTransfer.setData('text/x-page', String(i)); e.dataTransfer.effectAllowed = 'move'; row.classList.add('drag'); },
+        ondragend: () => row.classList.remove('drag'),
+        ondragover: e => { if ([...e.dataTransfer.types].includes('text/x-page')) { e.preventDefault(); row.classList.add('over'); } },
+        ondragleave: () => row.classList.remove('over'),
+        ondrop: e => { const f = e.dataTransfer.getData('text/x-page'); row.classList.remove('over'); if (f !== '') { e.preventDefault(); move(+f, i); } } },
+        h('span', { class: 'onum' }, String(i + 1)),
+        h('span', { class: 'otit', title: pageTitle(p, i), onclick: () => goPage(i) }, pageTitle(p, i)),
+        h('span', { class: 'ocnt', title: 'Nombre de blocs' }, String(p.blocks.length)),
+        ro ? '' : h('span', { class: 'oact' },
+          h('button', { title: 'Monter', disabled: i === 0, onclick: () => move(i, i - 1) }, '↑'),
+          h('button', { title: 'Descendre', disabled: i === pgs.length - 1, onclick: () => move(i, i + 1) }, '↓'),
+          h('button', { title: 'Insérer une page après celle-ci', onclick: () => insertPage(i + 1) }, '＋'),
+          h('button', { title: 'Dupliquer la page', onclick: () => { const c = JSON.parse(JSON.stringify(p)); c.blocks.forEach(b => b.id = uid()); pgs.splice(i + 1, 0, c); S.pageIdx = i + 1; S.sel = null; renderStage(); renderRight(); goPage(i + 1); } }, '⧉'),
+          h('button', { class: 'dng', title: 'Supprimer la page', disabled: pgs.length < 2, onclick: () => { if (!confirm('Supprimer la page ' + (i + 1) + ' ?')) return; pgs.splice(i, 1); S.pageIdx = Math.max(0, Math.min(S.pageIdx, pgs.length - 1)); S.sel = null; renderStage(); renderRight(); } }, '✕')));
+      list.append(row);
+    });
+    o.append(list);
+    if (!ro) o.append(h('div', { class: 'row' }, h('button', { onclick: () => insertPage(0) }, '＋ au début'), h('button', { onclick: () => insertPage(pgs.length) }, '＋ à la fin')));
   }
   function blockEl(b) {
     const host = h('div', { class: 'blk blk-' + b.type + (S.sel === b.id ? ' sel' : ''), 'data-id': b.id,

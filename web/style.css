@@ -127,3 +127,15 @@ table.dt th{background:#f3f5f7;color:#4b5563}
 /* pied de page SE3M */
 .pfoot{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:10px;padding:0 40px;font-size:11px;color:#838383;border-top:2px solid #bacd00;background:#fff;pointer-events:none}
 .pfoot img{height:16px}.pfoot .pf-r{margin-left:auto}
+
+/* plan du rapport */
+#outline{margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px}
+#outline .olist{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto}
+#outline .orow{display:flex;align-items:center;gap:6px;padding:3px 4px;border:1px solid transparent;border-radius:6px;cursor:grab;font-size:12px}
+#outline .orow:hover{background:#f4f4f4}#outline .orow.on{background:#f3f8d6;border-color:#bacd00}
+#outline .orow.over{border-top:2px solid #e31222}#outline .orow.drag{opacity:.4}
+#outline .onum{min-width:18px;text-align:right;color:#838383;font-weight:600}
+#outline .otit{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#outline .ocnt{color:#838383;font-size:11px}
+#outline .oact{display:none;gap:2px}#outline .orow:hover .oact,#outline .orow.on .oact{display:flex}
+#outline .oact button{padding:0 4px;min-width:20px;height:20px;font-size:11px;line-height:1}
