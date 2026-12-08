@@ -296,7 +296,7 @@
     if (b.legendPos === 'right') base.grid.right = 120;
     const yAx = (n, ttl, min, max) => ({
       type: 'value', name: ttl || '', min: min === '' || min == null ? undefined : +min, max: max === '' || max == null ? undefined : +max,
-      axisLabel: { formatter: v => fmtNum(v, { format: b.format, unit: b.unit || (defs.every(s => s.agg === 'pct') ? '%' : '') }) },
+      axisLabel: { formatter: v => fmtNum(v, { format: b.format, unit: b.unit || (defs.every(s => s.agg === 'pct' || s.share) ? '%' : '') }) },
       splitLine: { show: n === 0 && b.gridLines !== false, lineStyle: { color: '#e5e7eb' } }, nameTextStyle: { fontSize: fs },
     });
     const yAxis = [yAx(0, b.yTitle, b.yMin, b.yMax)];
@@ -305,7 +305,7 @@
       if (!(s.labels ?? b.showValues)) return { show: false };
       const bar = (s.type || 'bar') === 'bar'; let pos = s.labelPos || 'top';
       if (bar && pos === 'bottom') pos = 'insideBottom'; if (!bar && pos === 'inside') pos = 'top';
-      return { show: true, position: pos, fontSize: s.labelSize || fs - 1, color: s.labelColor || undefined, formatter: p => fmtNum(Array.isArray(p.value) ? p.value[1] : p.value, { format: s.labelFmt ? s.labelFmt : (s.agg === 'pct' && (!b.format || b.format === 'auto')) ? '1' : b.format, unit: s.labelUnit != null && s.labelUnit !== '' ? (s.labelUnit === '-' ? '' : s.labelUnit) : (s.agg === 'pct' ? '%' : '') }) };
+      return { show: true, position: pos, fontSize: s.labelSize || fs - 1, color: s.labelColor || undefined, formatter: p => fmtNum(Array.isArray(p.value) ? p.value[1] : p.value, { format: s.labelFmt ? s.labelFmt : ((s.agg === 'pct' || s.share) && (!b.format || b.format === 'auto')) ? '1' : b.format, unit: s.labelUnit != null && s.labelUnit !== '' ? (s.labelUnit === '-' ? '' : s.labelUnit) : ((s.agg === 'pct' || s.share) ? '%' : '') }) };
     };
 
     if (allScatter) {
@@ -333,6 +333,7 @@
         if (subset) ii = ii.filter(i => String(t.columns[b.splitBy][i]) === subset);
         return agg(s.col ? ii.map(i => t.columns[s.col][i]) : ii, s.agg || 'sum', s.pv, s.pvDen);
       });
+      if (s.share) { const tot = vals.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0); vals = vals.map(v => (typeof v === 'number' && tot ? v / tot * 100 : null)); }  /* % du total de la série */
       return s.cum ? cumulate(vals) : vals;
     };
     const mk = (s, subset, name, ci) => ({ def: s, name, ci, vals: calc(s, gr, keys, subset) });

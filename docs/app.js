@@ -808,6 +808,7 @@
           chk(sr, 'labels', 'Étiquettes de données', re, b.showValues),
           (sr.labels ?? b.showValues) ? h('div', { class: 'row' }, numI(sr, 'labelSize', 'taille', up), selectEl(sr, 'labelPos', [['top', 'Dessus'], ['inside', 'Dedans'], ['bottom', 'Dessous']], up, 'top'), color(sr, 'labelColor', up)) : '',
           (sr.labels ?? b.showValues) ? h('div', { class: 'row' }, F('Unité de l\'étiquette (- = aucune)', txt(sr, 'labelUnit', 'ex. h, €, %', up)), F('Format', selectEl(sr, 'labelFmt', [['', 'Comme le graphique'], ...FMT], up, ''))) : '',
+          chk(sr, 'share', 'En % du total de la série (valeur ÷ somme des valeurs affichées)', re, false),
           isDateX ? h('div', { class: 'row' }, chk(sr, 'cum', 'Cumuler', up), selectEl(sr, 'cmp', [['', 'Sans comparaison'], ['1', 'vs N-1'], ['2', 'vs N-2']], re, '')) : '',
           h('button', { class: 'dng', style: 'margin-top:4px', onclick: () => { b.series.splice(i, 1); re(); } }, 'Retirer la série'))));
         R.append(h('button', { onclick: () => { b.series.push({ col: '', agg: 'sum', type: 'line', axis: 0 }); renderRight(); } }, '+ Série'));
