@@ -143,19 +143,37 @@
     const c = JSON.parse(JSON.stringify(S.clip)); c.id = uid(); c.left = Math.min(c.left + 20, W - 40); c.top = Math.min(c.top + 20, H - 40); S.clip.left = c.left; S.clip.top = c.top;
     S.cfg.pages[S.pageIdx].blocks.push(c); S.sel = c.id; renderStage(); renderRight();
   }
+  /* images : réduites automatiquement (max 1400 px, JPEG si pas de transparence) pour que la config reste légère */
+  async function shrinkImg(url, maxPx = 1400, q = 0.82) {
+    try {
+      if (!/^data:image\/(png|jpe?g|webp|gif|bmp)/i.test(url) || url.length < 60000) return url;
+      const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+      const r = Math.min(1, maxPx / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * r)), hh = Math.max(1, Math.round(im.naturalHeight * r));
+      const c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, hh);
+      const d = x.getImageData(0, 0, w, hh).data; let alpha = false; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] < 250) { alpha = true; break; }
+      let out = alpha ? c.toDataURL('image/png') : (c.toDataURL('image/webp', q).startsWith('data:image/webp') ? c.toDataURL('image/webp', q) : c.toDataURL('image/jpeg', q));
+      if (!alpha && out.length > url.length) out = c.toDataURL('image/jpeg', q);
+      return out.length < url.length ? out : url;
+    } catch (e) { return url; }
+  }
+  async function shrinkAll() {
+    let n = 0, before = 0, after = 0;
+    for (const p of S.cfg.pages) for (const b of p.blocks) if (b.type === 'image' && b.data) { before += b.data.length; const o = await shrinkImg(b.data, 1200, 0.78); if (o !== b.data) { b.data = o; n++; } after += b.data.length; }
+    renderStage(); renderRight(); toast(n ? `${n} image(s) allégée(s) : ${Math.round(before / 1024)} Ko → ${Math.round(after / 1024)} Ko` : 'Rien à alléger');
+  }
   /* Ctrl+V : image du presse-papiers (capture d'écran, logo copié…) -> bloc image ; sinon colle le bloc copié (Ctrl+C) */
   function addImageBlock(file) {
     if (!file || !S.cfg || isRo()) return;
     if (file.size > 3e6) toast('Image > 3 Mo : elle alourdit la config et les exports, préfère une version réduite', true);
     const rd = new FileReader();
-    rd.onload = () => {
-      const im = new Image();
+    rd.onload = async () => {
+      const data = await shrinkImg(rd.result), im = new Image();
       im.onload = () => {
         const r = Math.min(1, 560 / im.naturalWidth, 380 / im.naturalHeight), b = factory('image');
-        Object.assign(b, { data: rd.result, w: Math.max(40, Math.round(im.naturalWidth * r)), h: Math.max(30, Math.round(im.naturalHeight * r)), left: 60, top: 100, fit: 'contain' });
+        Object.assign(b, { data, w: Math.max(40, Math.round(im.naturalWidth * r)), h: Math.max(30, Math.round(im.naturalHeight * r)), left: 60, top: 100, fit: 'contain' });
         S.cfg.pages[S.pageIdx].blocks.push(b); S.sel = b.id; renderStage(); renderRight(); toast('Image collée');
       };
-      im.src = rd.result;
+      im.src = data;
     };
     rd.readAsDataURL(file);
   }
@@ -333,7 +351,7 @@
     L.append(h('h3', null, 'Client / configuration'), cs,
       h('label', { class: 'f' }, 'Nom du client'), h('input', { type: 'text', value: S.cfg.client, oninput: e => S.cfg.client = e.target.value }),
       h('div', { class: 'hint' }, 'Enregistrer = sauvegarde la mise en page + la source dans configs/.'),
-      h('div', { class: 'row' }, h('button', { class: 'dng', onclick: async () => { if (confirm('Supprimer la config « ' + S.cfg.client + ' » ?')) { await api('configs/' + encodeURIComponent(S.cfg.client), { method: 'DELETE' }); await refreshConfigs(); renderLeft(); } } }, 'Supprimer config')));
+      h('div', { class: 'row' }, h('button', { title: 'Réduit les images collées pour alléger la config (limite SharePoint)', onclick: shrinkAll }, 'Alléger les images'), h('button', { class: 'dng', onclick: async () => { if (confirm('Supprimer la config « ' + S.cfg.client + ' » ?')) { await api('configs/' + encodeURIComponent(S.cfg.client), { method: 'DELETE' }); await refreshConfigs(); renderLeft(); } } }, 'Supprimer config')));
 
     if (!isRo()) {
       const lst = h('select', null, ['GS_Gmao_Prev', 'GS_Gmao_Corr', 'GS_Devis', 'GS_Entries', 'GS_Planning', 'GS_PlanningSst', 'GS_Clients', 'GS_Meters', 'GS_Readings'].map(n => h('option', { value: n }, n)));
@@ -835,7 +853,7 @@
         F('Couleur du texte', color(b, 'color', up)), F('Fond', color(b, 'bg', up)), chk(b, 'card', 'Encadré', up, true));
     }
     if (b.type === 'image') {
-      R.append(F('Fichier (logo…)', h('input', { type: 'file', accept: 'image/*', onchange: e => { const f = e.target.files[0]; if (!f) return; if (f.size > 1.5e6) toast('Image > 1,5 Mo : préfère un logo léger', true); const r = new FileReader(); r.onload = () => { b.data = r.result; up(); }; r.readAsDataURL(f); } })),
+      R.append(F('Fichier (logo…)', h('input', { type: 'file', accept: 'image/*', onchange: e => { const f = e.target.files[0]; if (!f) return; if (f.size > 1.5e6) toast('Image > 1,5 Mo : préfère un logo léger', true); const r = new FileReader(); r.onload = async () => { b.data = await shrinkImg(r.result); up(); }; r.readAsDataURL(f); } })),
         F('Ajustement', selectEl(b, 'fit', [['contain', 'Contenu entier'], ['cover', 'Remplir']], up, 'contain')));
     }
     if (['chart', 'kpi', 'table'].includes(b.type) && !(b.type === 'table' && b.mode === 'manual')) {
