@@ -210,6 +210,6 @@ button.ghost{border:0;background:transparent;color:var(--muted);height:28px;padd
 body.preview #plan{display:none}
 body.preview #left,body.preview #right{display:none}
 @media print{#rail,#plan{display:none!important}}
-#bar{flex-wrap:nowrap;overflow:hidden}#bar>*{flex:none}#bar .sp{flex:1 1 0;min-width:0}#crumb{flex:0 1 auto;min-width:0}
+#bar{flex-wrap:nowrap;overflow:visible;position:relative;z-index:40}#bar>*{flex:none}#bar .sp{flex:1 1 0;min-width:0}#crumb{flex:0 1 auto;min-width:0}
 @media (max-width:1750px){#bar .lbl{display:none}}
 #plan #outline .orow:hover .oact{display:flex}#plan #outline .orow.on:not(:hover) .oact{display:none}
