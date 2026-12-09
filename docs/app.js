@@ -25,7 +25,7 @@
   const effSrc = b => (b.src && b.src.id) ? b.src : S.cfg.source;
   const KINDS = [['number', 'Nombre'], ['duration', 'Durée (heures)'], ['percent', 'Pourcentage'], ['date', 'Date jj/mm/aaaa'], ['date_mdy', 'Date mm/jj/aaaa'], ['month', 'Mois en texte'], ['text', 'Texte']];
   const kindLabel = k => (KINDS.find(x => x[0] === k) || [0, k])[1];
-  const ICON = { number: '123', duration: '⏱ h', percent: '%', date: '📅', date_mdy: '📅', month: '📅', text: 'abc' };
+  const ICON = { number: '123', duration: 'h', percent: '%', date: 'date', date_mdy: 'date', month: 'date', text: 'abc' };
   const colLabel = c => [c.name, `${c.name}  (${ICON[c.kind] || 'abc'})`];
   /* toutes les colonnes sont proposées ; celles du type attendu (pref) sont en premier */
   const colOpts = (cols, pref) => {
@@ -105,7 +105,7 @@
     rep.period = rep.period || { mode: 'none' };
     const after = () => { repaintAll(); periodBar(); if (!S.sel) renderRight(); loadComments(); };
     const P = Studio.period(rep);
-    box.append(h('label', { class: 'chk', style: 'margin-right:10px', title: 'Logo, client, période et numéro de page en bas de chaque page (PDF et HTML)' }, h('input', { type: 'checkbox', checked: !!rep.footer, onchange: e => { rep.footer = e.target.checked; renderStage(); } }), 'Pied de page SE3M'), '📅 ', h('select', { title: 'Période affichée dans tout le rapport', onchange: e => { rep.period.mode = e.target.value; after(); } }, PMODES.map(([v, l]) => h('option', { value: v, selected: (rep.period.mode || 'none') === v }, l))));
+    box.append(h('label', { class: 'chk', style: 'margin-right:10px', title: 'Logo, client, période et numéro de page en bas de chaque page (PDF et HTML)' }, h('input', { type: 'checkbox', checked: !!rep.footer, onchange: e => { rep.footer = e.target.checked; renderStage(); } }), 'Pied de page SE3M'), '', h('select', { title: 'Période affichée dans tout le rapport', onchange: e => { rep.period.mode = e.target.value; after(); } }, PMODES.map(([v, l]) => h('option', { value: v, selected: (rep.period.mode || 'none') === v }, l))));
     if (rep.period.mode === 'custom') box.append(h('input', { type: 'date', value: rep.period.from || '', onchange: e => { rep.period.from = e.target.value; after(); } }), '→', h('input', { type: 'date', value: rep.period.to || '', onchange: e => { rep.period.to = e.target.value; after(); } }));
     else if (P) box.append(h('span', { class: 'hint', style: 'margin:0 0 0 6px' }, `${Studio.frD(P.from)} → ${Studio.frD(P.to)}`));
     if (P && P.cumFrom) box.append(h('span', { class: 'hint', style: 'margin:0 0 0 10px', title: 'Début du cumul : réglable dans « Période du rapport » (panneau de droite)' }, `Cumul : ${Studio.frD(P.cumFrom)} → ${Studio.frD(P.to)}`));
@@ -199,7 +199,7 @@
   const SP_LISTS = ['GS_Gmao_Prev', 'GS_Gmao_Corr', 'GS_Devis', 'GS_Entries', 'GS_Planning', 'GS_PlanningSst', 'GS_Clients', 'GS_Meters', 'GS_Readings'];
   const isSpId = id => /^0:SharePoint\/.+\.xlsx$/i.test(id || '');
   const fileSrcs = () => S.srcs.filter(x => !isSpId(x.id));  /* fichiers importés / dossiers : les listes SharePoint sont proposées à part */
-  const spOpts = () => S.sp.connected ? SP_LISTS.map(n => ['0:SharePoint/' + n + '.xlsx', '☁ ' + n]) : S.srcs.filter(x => isSpId(x.id)).map(x => [x.id, '☁ ' + x.name.replace(/\.xlsx$/i, '')]);
+  const spOpts = () => S.sp.connected ? SP_LISTS.map(n => ['0:SharePoint/' + n + '.xlsx', '' + n]) : S.srcs.filter(x => isSpId(x.id)).map(x => [x.id, '' + x.name.replace(/\.xlsx$/i, '')]);
   async function spFile(val) {  // liste SharePoint choisie -> relit la liste, renvoie l'id de la source
     const m = isSpId(val) ? /^0:SharePoint\/(.+)\.xlsx$/i.exec(val) : null;
     if (!m && !String(val).startsWith('sp:')) return val;
@@ -267,7 +267,7 @@
     S.configs.forEach(n => cs.append(h('option', { value: n, selected: n === S.cfg.client }, n)));
     cs.onchange = () => loadCfg(cs.value);
     const b = $('#spBtn');
-    b.textContent = S.sp.connected ? `✔ ${(S.sp.user || '').split('@')[0]} (${S.sp.role === 'admin' ? 'admin' : 'lecture + commentaires'})` : (S.sp.pending ? '⏳ Connexion…' : '🔌 SharePoint');
+    b.innerHTML = ico('link') + (S.sp.connected ? `${(S.sp.user || '').split('@')[0].replace(/[<&]/g, '')} (${S.sp.role === 'admin' ? 'admin' : 'lecture + commentaires'})` : (S.sp.pending ? 'Connexion…' : 'SharePoint'));
     renderStage(); renderRight(); renderLeft();
   }
   async function refreshSp() {
@@ -374,10 +374,10 @@
       if (S.sp.connected) {
         const showSites = list => {
           siteBox.innerHTML = '';
-          if (!list.length) { siteBox.append(h('div', { class: 'hint' }, 'Aucun site trouvé dans GS_Gmao_Prev / GS_Gmao_Corr (colonne Ensemble immobilier vide ?).'), h('button', { onclick: () => { S.sites = null; loadSites(true); } }, '↻ Sites')); return; }
+          if (!list.length) { siteBox.append(h('div', { class: 'hint' }, 'Aucun site trouvé dans GS_Gmao_Prev / GS_Gmao_Corr (colonne Ensemble immobilier vide ?).'), h('button', { onclick: () => { S.sites = null; loadSites(true); } }, 'Actualiser les sites')); return; }
           const ss = h('select', null, list.map(s => h('option', { value: s.code }, `${s.label} (prév. ${s.prev} · corr. ${s.corr})`)));
           siteBox.append(h('label', { class: 'f' }, 'Créer un rapport pour un site'), ss, h('div', { class: 'row', style: 'margin-top:6px' },
-            h('button', { class: 'pri', onclick: () => createSiteReport(list.find(s => s.code === ss.value)) }, 'Créer le rapport'), h('button', { onclick: () => { S.sites = null; loadSites(true); } }, '↻ Sites')));
+            h('button', { class: 'pri', onclick: () => createSiteReport(list.find(s => s.code === ss.value)) }, 'Créer le rapport'), h('button', { onclick: () => { S.sites = null; loadSites(true); } }, 'Actualiser les sites')));
         };
         const loadSites = async fresh => { if (!S.sites) siteBox.textContent = 'Lecture des sites…'; else showSites(S.sites); try { S.sites = (S.sites && !fresh) ? S.sites : await api('sp/sites' + (fresh ? '?fresh=1' : '')); showSites(S.sites); } catch (e) { siteBox.textContent = 'Sites indisponibles : ' + e.message; } };
         loadSites();
@@ -403,10 +403,10 @@
       Object.entries(grp).map(([g, l]) => h('optgroup', { label: g }, l.map(s => h('option', { value: s.id, selected: s.id === S.cfg.source.id }, s.name)))));
     const metas = S.metas[S.cfg.source.id] || [];
     const tSel = h('select', { onchange: e => { freeze(); S.cfg.source.table = e.target.value; S.cache = {}; renderLeft(); renderStage(); } },
-      metas.map(t => h('option', { value: t.id, selected: t.id === S.cfg.source.table }, `${t.role === 'native' ? '✔ ' : t.role === 'zone' ? '▫ ' : ''}${t.id} (${t.n} lignes)${t.role === 'zone' ? ' – zone secondaire / calculée' : ''}`)));
+      metas.map(t => h('option', { value: t.id, selected: t.id === S.cfg.source.table }, `${t.role === 'native' ? '' : t.role === 'zone' ? '· ' : ''}${t.id} (${t.n} lignes)${t.role === 'zone' ? ' – zone secondaire / calculée' : ''}`)));
     const cur = metas.find(t => t.id === S.cfg.source.table);
     L.append(...[h('h3', null, 'Fichier à explorer / source des nouveaux blocs'), srcSel,
-      h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { onclick: () => up.click() }, '⬆ Importer Excel/CSV'), h('button', { onclick: async () => { const m = /^0:SharePoint\/(.+)\.xlsx$/.exec(S.cfg.source.id || ''); if (m && S.sp.connected) { try { busy('Relecture SharePoint…'); await api('sp/import?list=' + encodeURIComponent(m[1]), { method: 'POST' }); busy(); } catch (e) { busy(); toast(e.message, true); } } S.metas = {}; S.cache = {}; await refreshSources(); await loadSource(S.cfg.source.id); } }, '↻ Rafraîchir')), up,
+      h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { onclick: () => up.click() }, 'Importer Excel/CSV'), h('button', { onclick: async () => { const m = /^0:SharePoint\/(.+)\.xlsx$/.exec(S.cfg.source.id || ''); if (m && S.sp.connected) { try { busy('Relecture SharePoint…'); await api('sp/import?list=' + encodeURIComponent(m[1]), { method: 'POST' }); busy(); } catch (e) { busy(); toast(e.message, true); } } S.metas = {}; S.cache = {}; await refreshSources(); await loadSource(S.cfg.source.id); } }, '↻ Rafraîchir')), up,
       S.srcErr ? h('div', { class: 'card2', style: 'border-color:#b91c1c;color:#b91c1c;margin-top:8px' }, '⚠ ', S.srcErr) : '',
       (!metas.length && S.cfg.source.id && !S.srcErr) ? h('div', { class: 'card2', style: 'margin-top:8px' }, h('b', null, 'Aucun tableau détecté dans ce fichier.'), (S.diag || []).map(l => h('div', { class: 'hint' }, l)), h('div', { class: 'hint' }, 'Un tableau = une ligne d\'en-têtes suivie d\'au moins une ligne de données, sans ligne vide au milieu.')) : '',
       metas.length ? [h('label', { class: 'f' }, 'Tableau détecté (onglet / bloc)'), tSel] : '',
@@ -460,7 +460,7 @@
     if (!txt.length) return '';
     const st = x => /[eé]tat|statut/i.test(x.c) ? 1 : 0;
     const small = txt.filter(x => x.v.length <= 8).sort((a, z) => st(z) - st(a))[0], first = small || txt.sort((a, z) => st(z) - st(a))[0];
-    return h('div', { class: 'card2' }, h('div', { class: 'hint' }, '💡 Pourcentage' + (small ? ' de « ' + small.c + ' » :' : ' :')),
+    return h('div', { class: 'card2' }, h('div', { class: 'hint' }, 'Pourcentage' + (small ? ' de « ' + small.c + ' » :' : ' :')),
       h('div', { class: 'row', style: 'flex-wrap:wrap' }, (small ? small.v : []).map(v => h('button', { onclick: () => { Object.assign(b, { val: small.c, agg: 'pct', pv: [v], pvDen: [], title: '% ' + v }); re(); } }, v)),
         h('button', { onclick: () => { Object.assign(b, { val: first.c, agg: 'pct', pv: [first.v.find(v => /termin|clotur|clôtur|ferm/i.test(v)) || first.v[0]] }); re(); } }, '% d\'une valeur…')));
   }
@@ -470,7 +470,7 @@
     const box = h('div', null); let drag = null;
     const row = (n, on) => {
       const r = h('div', { class: 'row', style: 'align-items:center;gap:4px;margin:2px 0', draggable: on ? 'true' : 'false' },
-        h('span', { style: 'cursor:grab' }, on ? '⠿' : ''),
+        h('span', { style: 'cursor:grab' }, ''),
         h('input', { type: 'checkbox', checked: on, onchange: e => { commit(e.target.checked ? [...sel, n] : sel.filter(x => x !== n)); renderRight(); } }),
         (() => {
           const ty = (cols.find(c => c.name === n) || {}).type, cf = (b.colFmt = b.colFmt || {});
@@ -577,7 +577,7 @@
   function blockEl(b) {
     const host = h('div', { class: 'blk blk-' + b.type + (S.sel === b.id ? ' sel' : ''), 'data-id': b.id,
       style: `left:${b.left}px;top:${b.top}px;width:${b.w}px;height:${b.h}px`, onmousedown: () => select(b.id) });
-    const grip = h('div', { class: 'ui grip' }, '⠿ ' + ({ chart: 'Graphique', kpi: 'KPI', table: 'Tableau', text: b.comment ? 'Commentaire' : 'Texte', image: 'Image', period: 'Dates rapport', plan: 'Planning', sst: 'Planning SST' })[b.type]);
+    const grip = h('div', { class: 'ui grip' }, '' + ({ chart: 'Graphique', kpi: 'KPI', table: 'Tableau', text: b.comment ? 'Commentaire' : 'Texte', image: 'Image', period: 'Dates rapport', plan: 'Planning', sst: 'Planning SST' })[b.type]);
     const rz = h('div', { class: 'ui rz' });
     host.append(grip, rz);
     drag(grip, host, b, (dx, dy, ev) => { const g = ev && ev.altKey ? { l: snap(b._l + dx), t: snap(b._t + dy) } : guides(host, b, b._l + dx, b._t + dy); b.left = Math.round(g.l); b.top = Math.round(g.t); host.style.left = b.left + 'px'; host.style.top = b.top + 'px'; });
@@ -822,7 +822,7 @@
           h('button', { class: 'dng', style: 'margin-top:4px', onclick: () => { b.series.splice(i, 1); re(); } }, 'Retirer la série'))));
         R.append(h('button', { onclick: () => { b.series.push({ col: '', agg: 'sum', type: 'line', axis: 0 }); renderRight(); } }, '+ Série'));
         if (b.series.some(x => x.cmp)) R.append(F('Style de la comparaison N-1', selectEl(b, 'cmpStyle', [['dash', 'Courbe pointillée'], ['bar', 'Barres claires groupées']], up, 'dash')));
-        if (isDateX) R.append(h('button', { style: 'margin-top:6px', onclick: () => addCumul(b) }, '💡 Ajouter le graphique de cumul + N-1'));
+        if (isDateX) R.append(h('button', { style: 'margin-top:6px', onclick: () => addCumul(b) }, 'Ajouter le graphique de cumul + N-1'));
         R.append(det('Axes & mise en forme', true,
           chk(b, 'stack', 'Empiler barres/aires', up), chk(b, 'smooth', 'Courbes lissées', up), chk(b, 'gridLines', 'Grille', up, true),
           F('Tri des catégories', selectEl(b, 'sort', [['', 'Ordre du fichier'], ['desc', 'Valeur ↓'], ['asc', 'Valeur ↑'], ['alpha', 'A → Z'], ['alphaDesc', 'Z → A']], up)), F('Top N', numI(b, 'topN', '', up)),
@@ -868,7 +868,7 @@
       const kd = b.type === 'sst' ? 'sst' : 'planning', map = (S.plans && S.plans[b.type]) || {}, auto = Studio.planPick(map, b, { report: S.cfg.report });
       R.append(h('div', { class: 'hint' }, b.type === 'sst' ? 'Planning des sous-traitants (liste GS_PlanningSst) : semaines P / F / R. Redimensionne le bloc comme les autres.' : 'Planning de présence (liste GS_Planning) : le mois de la période du rapport. Redimensionne le bloc comme les autres.'),
         F('Site du planning', h('select', { onchange: e => { b.psite = e.target.value; up(); } }, h('option', { value: '' }, 'Auto (site du rapport)' + (auto ? ' → ' + auto : '')), ...Object.keys(map).sort().map(k => h('option', { value: k, selected: b.psite === k }, k)))),
-        h('button', { onclick: async () => { await loadPlans(true); renderRight(); repaintAll(); } }, '↻ Recharger depuis SharePoint'),
+        h('button', { onclick: async () => { await loadPlans(true); renderRight(); repaintAll(); } }, 'Recharger depuis SharePoint'),
         b.type === 'sst' ? F('Semaines affichées', selectEl(b, 'smode', [['cumul', 'Depuis le début de cumul jusqu\'à la fin de période'], ['year', 'Toute l\'année'], ['period', 'Semaines de la période seulement']], up, 'cumul')) : '',
         F('Taille du texte (px)', numI(b, 'fontSize', '11', up)), F('Fond', color(b, 'bg', up)), chk(b, 'card', 'Encadré', up, true));
     }
@@ -886,7 +886,7 @@
     if (['chart', 'kpi', 'table'].includes(b.type) && !(b.type === 'table' && b.mode === 'manual')) {
       const P0 = Studio.period(S.cfg.report);
       R.append(det('Période', true, h('div', { class: 'hint' }, P0 ? `Page : ${Studio.frD(P0.from)} → ${Studio.frD(P0.to)}` : 'Page : toutes les données'),
-        h('button', { onclick: () => select(null) }, '📅 Modifier la période de la page'),
+        h('button', { onclick: () => select(null) }, 'Modifier la période de la page'),
         F('Période de CE bloc', selectEl(b, 'timeMode', [['', 'Celle de la page'], ['cumul', 'Cumul (depuis le début de cumul)'], ['all', 'Toutes les données'], ['custom', 'Personnalisée pour ce bloc']], re, '')),
         b.timeMode === 'cumul' && P0 ? h('div', { class: 'hint' }, `Cumul : ${Studio.frD(P0.cumFrom)} → ${Studio.frD(P0.to)} (début modifiable : clique dans le vide, panneau « Période du rapport »)`) : '',
         b.timeMode === 'custom' ? h('div', { class: 'row' }, F('Du', h('input', { type: 'date', value: b.timeFrom || '', onchange: e => { b.timeFrom = e.target.value; up(); } })), F('Au', h('input', { type: 'date', value: b.timeTo || '', onchange: e => { b.timeTo = e.target.value; up(); } }))) : '',

@@ -1,6 +1,6 @@
 /* Rendu partagé : éditeur ET rapport HTML autonome. Aucune dépendance sauf ECharts. */
 (function (g) {
-  const PALETTE = ['#2f6fed', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#64748b'];
+  const PALETTE = ['#2E6FE8', '#BACD00', '#F59E0B', '#838383', '#4AA3D8', '#779824', '#1A5276', '#C9D36A', '#16A085', '#E31222'];
   const PAGE_W = 1280, PAGE_H = 720;
 
   /* ---------- utilitaires ---------- */

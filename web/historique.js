@@ -208,7 +208,7 @@
       const conn = S.status && S.status.connected;
       h += `<div class="hstep"><h4>4. Contrôle</h4><div class="kvh">
         <div><b>${o.ok.length}</b>à importer</div><div><b>${o.dupSp}</b>déjà dans SharePoint</div><div><b>${o.dupFile}</b>doublons dans le fichier</div><div><b>${o.bad.length}</b>rejetées</div></div>`;
-      if (!S.sp) h += `<div class="hwarn">${conn ? '<button id="hCheck">🔎 Comparer avec SharePoint</button> (clients connus + doublons déjà présents)' : 'Non connecté à SharePoint : les clients et les doublons ne sont pas vérifiés. Connecte-toi avec « 🔌 SharePoint ».'}</div>`;
+      if (!S.sp) h += `<div class="hwarn">${conn ? '<button id="hCheck">Comparer avec SharePoint</button> (clients connus + doublons déjà présents)' : 'Non connecté à SharePoint : les clients et les doublons ne sont pas vérifiés. Connecte-toi avec « 🔌 SharePoint ».'}</div>`;
       else {
         h += `<div class="hint">Comparé à GS_Entries (${S.sp.existing.length} lignes) et GS_Clients (${S.sp.clients.length} clients). <a href="#" id="hRe">Actualiser</a></div>`;
         if (S.sp.missing.filter(m => m !== 'Title').length) h += `<div class="hwarn">Colonnes absentes de GS_Entries (non envoyées) : ${esc(S.sp.missing.join(', '))}</div>`;
@@ -222,7 +222,7 @@
         <div class="hint">Aperçu des 40 premières lignes sur ${o.ok.length}.</div></div>`;
       // actions
       const admin = conn && S.status.role === 'admin';
-      h += `<div class="hstep"><h4>5. Envoi</h4><div class="hrow"><button id="hCsv">⬇ Télécharger le fichier converti (CSV)</button>
+      h += `<div class="hstep"><h4>5. Envoi</h4><div class="hrow"><button id="hCsv">Télécharger le fichier converti (CSV)</button>
         <button id="hSend" class="pri"${admin && S.sp && o.ok.length ? '' : ' disabled'}>📤 Ajouter ${o.ok.length} ligne(s) dans GS_Entries</button></div>
         <div class="hint">${!conn ? 'Connexion SharePoint nécessaire pour envoyer.' : !admin ? 'Envoi réservé aux administrateurs (GS_Users).' : !S.sp ? 'Clique d\'abord sur « Comparer avec SharePoint ».' : 'Ajout seulement : rien n\'est modifié ni supprimé dans SharePoint. Un réimport du même fichier ne crée pas de doublon.'}</div>
         <div id="hMsg"></div></div>`;
@@ -294,7 +294,7 @@
       }
       S.sp = await api('sp/entries/info').catch(() => S.sp);
       render();
-      msg(`✔ ${ok} ligne(s) ajoutée(s) dans GS_Entries.${ko.length ? `<br>${ko.length} erreur(s) :<br>` + ko.slice(0, 15).map(esc).join('<br>') : ''}<br>⚠ Demande aux utilisateurs de GSite de recharger la page avant de saisir un nouvel événement.`, ko.length ? 'hwarn' : 'hok');
+      msg(`${ok} ligne(s) ajoutée(s) dans GS_Entries.${ko.length ? `<br>${ko.length} erreur(s) :<br>` + ko.slice(0, 15).map(esc).join('<br>') : ''}<br>Demande aux utilisateurs de GSite de recharger la page avant de saisir un nouvel événement.`, ko.length ? 'hwarn' : 'hok');
     } catch (e) { msg(`Arrêt après ${ok} ligne(s) : ${esc(e.message)}. Relance : les lignes déjà envoyées seront reconnues.`, 'herr'); btn.disabled = false; }
   }
 
