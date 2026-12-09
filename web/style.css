@@ -213,3 +213,13 @@ body.preview #left,body.preview #right{display:none}
 #bar{flex-wrap:nowrap;overflow:visible;position:relative;z-index:40}#bar>*{flex:none}#bar .sp{flex:1 1 0;min-width:0}#crumb{flex:0 1 auto;min-width:0}
 @media (max-width:1750px){#bar .lbl{display:none}}
 #plan #outline .orow:hover .oact{display:flex}#plan #outline .orow.on:not(:hover) .oact{display:none}
+
+/* modèles de page */
+.tcard{display:grid;grid-template-columns:84px 1fr;gap:10px;padding:8px;margin:6px 0;background:var(--surf);border:1px solid var(--line);border-radius:10px;transition:border-color .16s}
+.tcard:hover{border-color:var(--line2)}
+.tthumb{position:relative;display:block;background:#fff;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.tthumb i{position:absolute;display:block;background:#c9ced4;border-radius:1px}
+.tinfo{min-width:0;display:flex;flex-direction:column}.tinfo b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tinfo .hint{margin:0;font-size:11.5px}
+button.sm{height:28px;padding:0 10px;font-size:12.5px}
+.tq{display:flex;gap:6px;align-items:center;font-size:12.5px;margin-top:4px}

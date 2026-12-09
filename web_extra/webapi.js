@@ -379,6 +379,7 @@
       }
       st.plans = out; st.plansT = Date.now(); return out;
     }
+    if (p === 'tpls' && method === 'GET') return (await items(L_CONF, 'Title')).map(([, f]) => f.Title || '').filter(t => /^tpl§[^§]+$/.test(t)).map(t => t.slice(4)).sort();
     if (p === 'configs' && method === 'GET') return (await items(L_CONF, 'Title')).map(([, f]) => f.Title).filter(t => t && !t.includes('§')).sort();
     if (p.startsWith('configs/')) {
       const name = decodeURIComponent(p.slice(8)), lid = await listId(L_CONF);

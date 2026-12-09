@@ -121,6 +121,68 @@
     const b = factory(btn.dataset.add);
     S.cfg.pages[S.pageIdx].blocks.push(b); S.sel = b.id; renderStage(); renderRight();
   });
+
+  /* ===== Modèles de page (« Mes modèles » dans GS_StudioConfigs : titre tpl§nom ; référence = rapport ESSEC) ===== */
+  const TPL_LS = 'studio-tpl-perso-v1', TPL_REF = 'ESSEC – Rapport mensuel';
+  const tplLocal = () => { try { return JSON.parse(localStorage.getItem(TPL_LS) || '{}'); } catch (e) { return {}; } };
+  const tplName = t => String(t || '').replace(/^[\d.\s]+/, '').replace(/\s*[–-]\s*(\{\{mois\}\}|[A-Za-zéûè]+ \d{4})\s*$/, '').replace(/\{\{mois\}\}/g, '').trim() || 'Page';
+  async function tplLoad(force) {
+    if (S.tpl && !force) return S.tpl;
+    const T = { perso: [], ref: [] };
+    const loc = tplLocal();
+    let names = [];
+    if (S.sp.connected) { try { names = (await api('tpls')) || []; } catch (e) { names = []; } }
+    const have = new Set(names);
+    if (S.sp.connected && S.sp.role === 'admin') for (const n of Object.keys(loc)) if (!have.has(n)) { try { await api('configs/' + encodeURIComponent('tpl§' + n), { method: 'PUT', body: JSON.stringify(loc[n]) }); names.push(n); have.add(n); } catch (e) { /* reste en local */ } }
+    for (const n of names) { try { T.perso.push({ name: n, page: await api('configs/' + encodeURIComponent('tpl§' + n)) }); } catch (e) { /* illisible */ } }
+    for (const n of Object.keys(loc)) if (!have.has(n)) T.perso.push({ name: n, page: loc[n] });
+    T.perso.sort((x, y) => x.name.localeCompare(y.name, 'fr'));
+    if (S.sp.connected) { try { const c = await api('configs/' + encodeURIComponent(TPL_REF)); T.ref = (c.pages || []).map((p, i) => ({ name: tplName(pageTitle(p, i)), page: p })); } catch (e) { /* rapport de référence absent */ } }
+    return S.tpl = T;
+  }
+  function tplThumb(p) {
+    const k = 84 / W, d = h('span', { class: 'tthumb', style: `width:84px;height:${Math.round(H * k)}px` });
+    p.blocks.forEach(b => d.append(h('i', { style: `left:${b.left * k}px;top:${b.top * k}px;width:${Math.max(2, b.w * k)}px;height:${Math.max(2, b.h * k)}px` })));
+    return d;
+  }
+  function tplInsert(p) {
+    const c = JSON.parse(JSON.stringify(p)); (c.blocks || []).forEach(b => b.id = uid());
+    const at = Math.min(S.pageIdx + 1, S.cfg.pages.length); S.cfg.pages.splice(at, 0, c); S.pageIdx = at; S.sel = null;
+    renderStage(); renderRight(); goPage(at); toast('Page insérée');
+  }
+  async function tplSave(at, name) {
+    const p = S.cfg.pages[at]; if (!p) return;
+    name = String(name == null ? prompt('Nom du modèle', tplName(pageTitle(p, at))) : name || '').replace(/§/g, '').trim(); if (!name) return;
+    const page = JSON.parse(JSON.stringify(p));
+    try {
+      if (S.sp.connected && S.sp.role === 'admin') await api('configs/' + encodeURIComponent('tpl§' + name), { method: 'PUT', body: JSON.stringify(page) });
+      else { const l = tplLocal(); l[name] = page; localStorage.setItem(TPL_LS, JSON.stringify(l)); }
+    } catch (e) { return toast(e.message, true); }
+    toast('Modèle enregistré'); S.tpl = null; renderTpl();
+  }
+  async function tplDel(name) {
+    try { const l = tplLocal(); if (l[name]) { delete l[name]; localStorage.setItem(TPL_LS, JSON.stringify(l)); } if (S.sp.connected) await api('configs/' + encodeURIComponent('tpl§' + name), { method: 'DELETE' }); } catch (e) { return toast(e.message, true); }
+    S.tpl = null; renderTpl();
+  }
+  async function renderTpl() {
+    const box = $('#pane-tpl'); if (!box || !S.cfg) return;
+    const T = await tplLoad(); box.innerHTML = '';
+    const srcs = p => [...new Set(p.blocks.map(b => b.src && b.src.id || '').filter(Boolean))].map(s => s.replace(/^0:SharePoint\//, '').replace(/\.xlsx$/, '')).join(', ');
+    const card = (m, own) => {
+      const c = h('div', { class: 'tcard' }, tplThumb(m.page),
+        h('div', { class: 'tinfo' }, h('b', { title: m.name }, m.name), h('span', { class: 'hint' }, `${m.page.blocks.length} bloc(s)` + (srcs(m.page) ? ' · ' + srcs(m.page) : '')),
+          h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'sm', onclick: () => tplInsert(m.page) }, 'Insérer'),
+            own ? h('button', { class: 'sm ghost', title: 'Supprimer le modèle', 'aria-label': 'Supprimer le modèle', onclick: () => { const q = h('span', { class: 'tq' }, 'Supprimer ? ', h('button', { class: 'sm dng', onclick: () => tplDel(m.name) }, 'Oui'), h('button', { class: 'sm', onclick: () => renderTpl() }, 'Non')); c.querySelector('.row').replaceWith(q); } }, '✕') : '')));
+      return c;
+    };
+    box.append(h('button', { class: 'pri', style: 'width:100%;justify-content:center;height:auto;min-height:36px;padding:6px 12px;text-align:left', onclick: () => tplSave(S.pageIdx) }, `Enregistrer la page ${S.pageIdx + 1} comme modèle`));
+    box.append(h('h3', null, 'Mes modèles'));
+    if (!T.perso.length) box.append(h('p', { class: 'hint' }, 'Aucun modèle perso. Enregistre une page pour la réutiliser dans d\'autres rapports.'));
+    T.perso.forEach(m => box.append(card(m, true)));
+    box.append(h('h3', null, 'Rapport de référence'));
+    if (!T.ref.length) box.append(h('p', { class: 'hint' }, S.sp.connected ? 'Rapport « ' + TPL_REF + ' » introuvable.' : 'Connecte SharePoint pour lire le rapport de référence.'));
+    T.ref.forEach(m => box.append(card(m, false)));
+  }
   $('#addPage').onclick = () => insertPage(S.pageIdx + 1);
   function insertPage(at) { at = Math.max(0, Math.min(at, S.cfg.pages.length)); S.cfg.pages.splice(at, 0, newPage('Titre de la page')); S.pageIdx = at; S.sel = null; renderStage(); renderRight(); goPage(at); }
   function goPage(i) { S.pageIdx = i; renderOutline(); const l = document.querySelectorAll('#stage .plabel')[i]; if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -131,8 +193,8 @@
   const setMode = pv => { S.preview = pv; document.body.classList.toggle('preview', pv); $('#prev').classList.toggle('on', pv); $('#segBuild').classList.toggle('on', !pv); S.sel = null; renderStage(); renderRight(); };
   $('#prev').onclick = () => setMode(true); $('#segBuild').onclick = () => { if (!isRo()) setMode(false); };
   /* rail + volets repliables à la main */
-  const TT = { ins: 'Insérer', data: 'Données', rep: 'Rapport', cli: 'Client', help: 'Aide' };
-  const tab = t => { document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('#left .pane').forEach(p => p.hidden = p.id !== 'pane-' + t); $('#ltitle').textContent = TT[t]; document.body.classList.remove('noL'); };
+  const TT = { ins: 'Insérer', tpl: 'Modèles', data: 'Données', rep: 'Rapport', cli: 'Client', help: 'Aide' };
+  const tab = t => { document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('#left .pane').forEach(p => p.hidden = p.id !== 'pane-' + t); $('#ltitle').textContent = TT[t]; document.body.classList.remove('noL'); if (t === 'tpl') renderTpl(); };
   document.querySelectorAll('#rail [data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
   $('#pill').onclick = () => tab('rep');
   $('#colL').onclick = () => document.body.classList.add('noL'); $('#colR').onclick = () => document.body.classList.toggle('noR');
@@ -585,7 +647,7 @@
       list.append(row);
     });
     o.append(list);
-    if (!ro) o.append(h('div', { class: 'row' }, h('button', { onclick: () => insertPage(0) }, '＋ au début'), h('button', { onclick: () => insertPage(pgs.length) }, '＋ à la fin')));
+    if (!ro) o.append(h('div', { class: 'row' }, h('button', { onclick: () => tplSave(S.pageIdx) }, '＋ Modèle'), h('button', { onclick: () => insertPage(0) }, '＋ au début'), h('button', { onclick: () => insertPage(pgs.length) }, '＋ à la fin')));
   }
   function blockEl(b) {
     const host = h('div', { class: 'blk blk-' + b.type + (S.sel === b.id ? ' sel' : ''), 'data-id': b.id,
@@ -781,7 +843,7 @@
       filtersUI(rep, cols, all, t));
     const sg = suggestions();
     R.append(h('h3', null, 'Suggestions'), ...(sg.length ? sg.map(x => h('div', { class: 'card2' }, x.label, h('div', { style: 'margin-top:4px' }, h('button', { onclick: x.run }, 'Appliquer')))) : [h('div', { class: 'hint' }, 'Aucune pour le moment : elles apparaissent pour les graphiques ayant une colonne date en axe X.')]),
-      h('h3', null, 'Aide'), h('div', { class: 'hint' }, 'Clique un bloc pour le régler. Poignée bleue = déplacer, carré bleu = redimensionner, Suppr = supprimer.'));
+      h('h3', null, 'Aide'), h('div', { class: 'hint' }, 'Clique un bloc pour le régler. Barre verte = déplacer, poignée ronde = redimensionner, Suppr = supprimer.'));
   }
 
   async function renderRight() {
