@@ -99,8 +99,13 @@
   /* ---------- période dans la barre du haut (toujours accessible) ---------- */
   const PMODES = [['prevMonth', 'Mois précédent (auto)'], ['curMonth', 'Mois en cours'], ['prevQuarter', 'Trimestre précédent'], ['prevYear', 'Année précédente'], ['custom', 'Période personnalisée'], ['none', 'Toutes les données']];
   function repaintAll() { document.querySelectorAll('#stage .blk').forEach(el => { const b = findBlock(el.dataset.id); if (b) paint(b, el); }); }
+  function updTop() {
+    const n = $('#crumbName'); if (n) n.textContent = (S.cfg && S.cfg.client) || 'Nouveau rapport';
+    try { const P = Studio.period(S.cfg.report); const p = $('#pill'); if (p) p.textContent = P ? `${Studio.frD(P.from)} → ${Studio.frD(P.to)}` : 'Période : aucune'; } catch (e) { /* */ }
+  }
+  function setState(s) { const e = $('#state'); if (!e) return; e.textContent = s; e.className = 'pill ' + (s === 'Enregistré' ? 'okk' : 'wip'); }
   function periodBar() {
-    const box = $('#perio'); if (!box) return; box.innerHTML = '';
+    const box = $('#perio'); if (!box) return; box.innerHTML = ''; updTop();
     const rep = S.cfg.report = S.cfg.report || { period: { mode: 'none' }, cumStart: '01-01', filters: [] };
     rep.period = rep.period || { mode: 'none' };
     const after = () => { repaintAll(); periodBar(); if (!S.sel) renderRight(); loadComments(); };
@@ -123,7 +128,15 @@
     if (S.cfg.pages.length < 2 || !confirm('Supprimer cette page ?')) return;
     S.cfg.pages.splice(S.pageIdx, 1); S.pageIdx = Math.max(0, S.pageIdx - 1); S.sel = null; renderStage(); renderRight();
   };
-  $('#prev').onclick = () => { S.preview = !S.preview; document.body.classList.toggle('preview', S.preview); $('#prev').textContent = S.preview ? 'Éditer' : 'Aperçu'; S.sel = null; renderStage(); renderRight(); };
+  const setMode = pv => { S.preview = pv; document.body.classList.toggle('preview', pv); $('#prev').classList.toggle('on', pv); $('#segBuild').classList.toggle('on', !pv); S.sel = null; renderStage(); renderRight(); };
+  $('#prev').onclick = () => setMode(true); $('#segBuild').onclick = () => { if (!isRo()) setMode(false); };
+  /* rail + volets repliables à la main */
+  const TT = { ins: 'Insérer', data: 'Données', rep: 'Rapport', cli: 'Client', help: 'Aide' };
+  const tab = t => { document.querySelectorAll('#rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('#left .pane').forEach(p => p.hidden = p.id !== 'pane-' + t); $('#ltitle').textContent = TT[t]; document.body.classList.remove('noL'); };
+  document.querySelectorAll('#rail [data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+  $('#pill').onclick = () => tab('rep');
+  $('#colL').onclick = () => document.body.classList.add('noL'); $('#colR').onclick = () => document.body.classList.toggle('noR');
+  const ex = $('#expMenu'); $('#expBtn').onclick = e => { e.stopPropagation(); ex.hidden = !ex.hidden; }; document.addEventListener('click', () => { ex.hidden = true; });
   $('#pdf').onclick = () => { toast('Dans la fenêtre : Destination = « Enregistrer au format PDF », Marges = Aucune, cocher « Graphiques d\'arrière-plan »'); setTimeout(() => window.print(), 600); };
   $('#save').onclick = saveCfg;
   $('#html').onclick = exportHtml;
@@ -211,13 +224,13 @@
   /* ---------- annuler / rétablir (Ctrl+Z / Ctrl+Y) ---------- */
   const HI = { st: [], i: -1, t: null, busy: false };
   const hJson = () => JSON.stringify({ c: S.cfg, p: S.pageIdx });
-  function histReset() { clearTimeout(HI.t); HI.st = [hJson()]; HI.i = 0; histBtns(); setTimeout(() => { if (HI.i === 0 || (HI.i === 1 && HI.st.length === 2 && !HI.touched)) { HI.st = [hJson()]; HI.i = 0; histBtns(); } }, 700); }
+  function histReset() { S.savedI = 0; clearTimeout(HI.t); HI.st = [hJson()]; HI.i = 0; histBtns(); setTimeout(() => { if (HI.i === 0 || (HI.i === 1 && HI.st.length === 2 && !HI.touched)) { HI.st = [hJson()]; HI.i = 0; histBtns(); } }, 700); }
   function histSnap() {
     if (HI.busy || !S.cfg) return;
     const j = hJson(); if (j === HI.st[HI.i]) return;
     HI.st = HI.st.slice(0, HI.i + 1); HI.st.push(j); if (HI.st.length > 51) HI.st.shift(); HI.i = HI.st.length - 1; histBtns();
   }
-  function histBtns() { const u = $('#undo'), r = $('#redo'); if (u) u.disabled = HI.i <= 0; if (r) r.disabled = HI.i >= HI.st.length - 1; }
+  function histBtns() { setState(HI.i === (S.savedI == null ? 0 : S.savedI) ? (S.cfgOrigin ? 'Enregistré' : 'Brouillon') : 'Modifié'); const u = $('#undo'), r = $('#redo'); if (u) u.disabled = HI.i <= 0; if (r) r.disabled = HI.i >= HI.st.length - 1; }
   function histGo(d) {
     clearTimeout(HI.t); histSnap();  // enregistre d'abord ce qui est en attente
     const n = HI.i + d; if (n < 0 || n >= HI.st.length) return;
@@ -334,7 +347,7 @@
     const name = (S.cfg.client || '').trim(); if (!name) return toast('Donne un nom au client', true);
     if ((S.configs || []).includes(name) && S.cfgOrigin !== name && !confirm('La config « ' + name + ' » existe déjà.\n\nL\'écraser avec ce rapport ?\n(Annule pour changer le nom du client et garder l\'ancienne.)')) return;
     let r; try { r = await api('configs/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(S.cfg) }); } catch (e) { return toast(e.message, true); }
-    S.cfgOrigin = name; await refreshConfigs(); renderLeft(); toast('Config « ' + name + ' » enregistrée' + (S.sp.connected && r.sp ? ' · ' + r.sp : ''), /SharePoint : (?!config)/.test(r.sp || ''));
+    S.cfgOrigin = name; S.savedI = HI.i; setState('Enregistré'); updTop(); await refreshConfigs(); renderLeft(); toast('Config « ' + name + ' » enregistrée' + (S.sp.connected && r.sp ? ' · ' + r.sp : ''), /SharePoint : (?!config)/.test(r.sp || ''));
   }
   async function loadCfg(name) {
     Studio.setHL(null);
@@ -772,7 +785,7 @@
   }
 
   async function renderRight() {
-    const R = $('#right'); R.innerHTML = '';
+    const R = $('#rightBody'); R.innerHTML = '';
     const tok = S.rtok = (S.rtok || 0) + 1;
     const b = curBlock();
     if (!b) return renderPage(R);

@@ -5,20 +5,39 @@
 <div id="app">
   <div id="bar">
     <img class="logo" src="logo_se3m.png" alt="SE3M"><span class="sep"></span>
-    <button data-add="chart">Graphique</button><button data-add="kpi">KPI</button>
-    <button data-add="table">Tableau</button><button data-add="text">Texte</button><button data-add="image">Image</button><button data-add="comment">Commentaire</button><button data-add="period">Dates rapport</button><button data-add="plan">Planning</button><button data-add="sst">Planning SST</button>
-    <span id="perio" style="display:flex;gap:6px;align-items:center;margin-left:12px"></span>
+    <div id="crumb"><span id="crumbName">Nouveau rapport</span><span id="state" class="pill">Brouillon</span></div>
+    <div id="seg" role="tablist"><button id="segBuild" class="on">Construire</button><button id="prev"><span data-ico="eye"></span>Aperçu</button></div>
+    <button id="pill" class="pill2" title="Période du rapport (onglet Rapport)"></button>
     <span class="sp"></span>
-    <select id="clientSel" style="display:none" title="Rapport"></select><button id="gmaoBtn" onclick="window.open('/envoi.html','_blank')" title="Envoyer des exports NouvelAtrium vers SharePoint"><span data-ico="send"></span>Envoi GMAO</button><button id="histoBtn" title="Importer un ancien historique d'événements dans GS_Entries"><span data-ico="imp"></span>Historique</button><button id="spBtn" title="Connexion SharePoint"><span data-ico="link"></span>SharePoint</button>
-    <button id="undo" title="Annuler (Ctrl+Z)" aria-label="Annuler"><span data-ico="undo"></span></button><button id="redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><span data-ico="redo"></span></button>
-    <button id="theme" aria-label="Thème"></button><span class="sep"></span><button id="addPage"><span data-ico="plus"></span>Page</button><button id="delPage" class="dng"><span data-ico="trash"></span>Supprimer la page</button>
-    <button id="prev"><span data-ico="eye"></span>Aperçu</button>
-    <button id="pdf">Export PDF</button><button id="html">Export HTML</button>
+    <button id="undo" title="Annuler (Ctrl+Z)" aria-label="Annuler"><span data-ico="undo"></span></button><button id="redo" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><span data-ico="redo"></span></button><button id="theme" aria-label="Thème"></button>
+    <span class="sep"></span>
+    <button id="gmaoBtn" onclick="window.open('/envoi.html','_blank')" title="Envoyer des exports NouvelAtrium vers SharePoint"><span data-ico="send"></span><span class="lbl">Envoi GMAO</span></button><button id="histoBtn" title="Importer un ancien historique d'événements dans GS_Entries"><span data-ico="imp"></span><span class="lbl">Historique</span></button><button id="spBtn" title="Connexion SharePoint"><span data-ico="link"></span>SharePoint</button>
+    <span class="menuwrap"><button id="expBtn" aria-haspopup="true"><span data-ico="pdf"></span>Exporter</button><div id="expMenu" hidden><button id="pdf">Export PDF</button><button id="html">Export HTML</button></div></span>
     <button id="save" class="pri">Enregistrer</button>
   </div>
-  <div id="left"><div id="outline"></div><div id="leftBody"></div></div>
+  <nav id="rail" aria-label="Sections">
+    <button data-tab="ins" class="on" title="Insérer"><span data-ico="plus"></span><small>Insérer</small></button>
+    <button data-tab="data" title="Données"><span data-ico="data"></span><small>Données</small></button>
+    <button data-tab="rep" title="Rapport"><span data-ico="pdf"></span><small>Rapport</small></button>
+    <button data-tab="cli" title="Client"><span data-ico="user"></span><small>Client</small></button>
+    <span class="sp"></span>
+    <button data-tab="help" title="Aide"><span data-ico="info"></span><small>Aide</small></button>
+  </nav>
+  <div id="left">
+    <div class="phead"><b id="ltitle">Insérer</b><button id="colL" class="ghost" title="Replier le menu">&lsaquo; Menu</button></div>
+    <div id="pane-ins" class="pane"><h3>Visuels</h3><div class="tiles">
+      <button data-add="chart"><span data-ico="chart"></span>Graphique</button><button data-add="kpi"><span data-ico="trend"></span>KPI</button><button data-add="table"><span data-ico="list"></span>Tableau</button>
+      <button data-add="text"><span data-ico="edit"></span>Texte</button><button data-add="image"><span data-ico="img"></span>Image</button><button data-add="comment"><span data-ico="chat"></span>Commentaire</button>
+      <button data-add="period"><span data-ico="cal"></span>Dates</button><button data-add="plan"><span data-ico="cal"></span>Planning</button><button data-add="sst"><span data-ico="cal"></span>Planning SST</button></div>
+      <h3>Page</h3><div class="row"><button id="addPage"><span data-ico="plus"></span>Page</button><button id="delPage" class="dng"><span data-ico="trash"></span>Supprimer</button></div></div>
+    <div id="pane-data" class="pane" hidden><div id="leftBody"></div></div>
+    <div id="pane-rep" class="pane" hidden><div id="perio"></div></div>
+    <div id="pane-cli" class="pane" hidden><label class="f" for="clientSel">Rapport</label><select id="clientSel" style="display:none" title="Rapport"></select><p class="hint">Le nom du rapport se règle dans l'onglet Données.</p></div>
+    <div id="pane-help" class="pane" hidden><h3>Raccourcis</h3><p class="hint">Suppr / Retour arrière : supprimer le visuel<br>Ctrl+C / Ctrl+V : copier / coller<br>Ctrl+Z / Ctrl+Y : annuler / rétablir<br>Alt : désactive l'aimantation</p></div>
+  </div>
   <div id="stage"></div>
-  <div id="right"></div>
+  <div id="right"><div class="phead"><button id="colR" class="ghost" title="Replier les réglages">Réglages &rsaquo;</button></div><div id="rightBody"></div></div>
+  <div id="plan"><div id="outline"></div></div>
 </div>
 <script src="vendor/echarts.min.js"></script>
 <script src="render.js"></script>

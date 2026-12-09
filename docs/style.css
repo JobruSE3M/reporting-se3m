@@ -24,8 +24,8 @@ table.dt th,table.dt td{border:1px solid var(--line);padding:4px 8px;vertical-al
 table.dt td.n{text-align:right}
 table.manual td,table.manual th{min-width:40px;outline:none}
 /* ---- éditeur ---- */
-#app{display:grid;grid-template-columns:270px 1fr 300px;grid-template-rows:auto 1fr;height:100vh}
-#bar{grid-column:1/4;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#app{display:grid;grid-template-columns:64px 280px 1fr 320px;grid-template-rows:auto 1fr auto;height:100vh}
+#bar{background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #bar .sp{flex:1}
 #left,#right{background:var(--panel);overflow:auto;padding:12px}
 #left{border-right:1px solid var(--line)}#right{border-left:1px solid var(--line)}
@@ -52,7 +52,7 @@ label.f{display:block;margin:6px 0 2px;font-size:12px;color:var(--mut)}
 .blk.sel .grip,.blk.sel .rz{display:block}
 .plabel{font-size:12px;color:var(--mut);max-width:1280px;margin:10px auto 0;display:flex;gap:8px;align-items:center}
 .hint{font-size:12px;color:var(--mut);margin:4px 0}
-body.preview #left,body.preview #right{display:none}body.preview #app{grid-template-columns:1fr}body.preview #bar{grid-column:1}
+body.preview #left,body.preview #right{display:none}
 body.preview .grip,body.preview .rz,body.preview .plabel{display:none!important}
 @media print{
   @page{size:1280px 720px;margin:0}
@@ -65,7 +65,7 @@ body.preview .grip,body.preview .rz,body.preview .plabel{display:none!important}
 #perio select,#perio input{width:auto}
 
 /* MAJ 7 : lecture seule (non-admin) + zone commentaire */
-body.ro [data-add],body.ro #gmaoBtn,body.ro #addPage,body.ro #delPage,body.ro #save,body.ro #undo,body.ro #redo,body.ro #prev{display:none}
+body.ro [data-add],body.ro #gmaoBtn,body.ro #addPage,body.ro #delPage,body.ro #save,body.ro #undo,body.ro #redo,body.ro #seg,body.ro #rail,body.ro #pill{display:none}
 body.ro #clientSel{display:inline-block!important}
 .cmt{display:flex;flex-direction:column;gap:6px;height:100%}
 .cmt textarea{flex:1;width:100%;box-sizing:border-box;resize:none;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px;min-height:40px}
@@ -164,3 +164,52 @@ label.f{font-size:12.5px;font-weight:500;color:var(--muted)}
 #outline .othumb i{position:absolute;display:block;border-radius:1px;opacity:.85}
 #outline .orow.on .othumb{border-color:var(--acc)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ===== Structure de l'éditeur (REGLES_DESIGN §3.3) ===== */
+#app{grid-template-areas:"bar bar bar bar" "rail left stage right" "rail left plan right"}
+#bar{grid-area:bar}#rail{grid-area:rail}#left{grid-area:left}#stage{grid-area:stage}#right{grid-area:right}#plan{grid-area:plan}
+body.noL #app{grid-template-columns:64px 0 1fr 320px}body.noL #left{display:none}
+body.noR #app{grid-template-columns:64px 280px 1fr 0}body.noR #right{display:none}
+body.noL.noR #app{grid-template-columns:64px 0 1fr 0}
+body.preview #app{grid-template-columns:64px 0 1fr 0}
+body.preview #rail{display:flex}
+body.noL #left::after{display:none}
+#rail{background:var(--surf2);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch;padding:8px 6px;gap:4px;overflow:hidden}
+#rail .sp{flex:1}
+#rail button{height:auto;flex-direction:column;gap:3px;padding:8px 2px;border:0;background:transparent;color:var(--muted);font-weight:500;justify-content:center}
+#rail button small{font-size:11px}
+#rail button:hover{background:var(--hover)}
+#rail button.on{background:var(--sel);color:var(--ink);font-weight:600}#rail button.on svg{color:var(--sel-ink)}
+.phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+.phead b{font-size:16px;font-weight:600;letter-spacing:-.01em}
+button.ghost{border:0;background:transparent;color:var(--muted);height:28px;padding:0 8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles button{flex-direction:column;height:auto;padding:12px 4px;gap:6px;font-size:12px;text-align:center;justify-content:center}
+.pane[hidden]{display:none}
+#perio{display:flex;flex-direction:column;align-items:stretch;gap:8px}#perio select,#perio input[type=date]{width:100%}
+#crumb{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;max-width:320px}
+#crumbName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--neutral-bg);color:var(--muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.okk{background:var(--ok-bg);color:var(--ok)}.pill.wip{background:var(--warn-bg);color:var(--warn)}
+#seg{display:inline-flex;background:var(--surf2);border-radius:var(--r);padding:3px;gap:2px}
+#seg button{height:30px;border:0;background:transparent;border-radius:6px;color:var(--muted)}
+#seg button.on{background:var(--surf);color:var(--ink);font-weight:600;box-shadow:var(--sh)}
+.pill2{height:30px!important;font-size:12.5px;color:var(--muted)}
+.menuwrap{position:relative}#expMenu{position:absolute;right:0;top:40px;z-index:60;background:var(--surf);border:1px solid var(--line2);border-radius:var(--rl);box-shadow:var(--sh2);padding:4px;display:flex;flex-direction:column;min-width:150px}
+#expMenu[hidden]{display:none}#expMenu button{border:0;justify-content:flex-start}
+/* plan sous la page, en bandeau horizontal */
+#plan{background:var(--surf);border-top:1px solid var(--line);padding:8px 14px;max-height:170px;overflow:auto}
+#plan #outline{margin:0;border:0;padding:0}
+#plan #outline h3{margin:0 0 6px}
+#plan .olist{flex-direction:row!important;max-height:none!important;overflow-x:auto!important;gap:8px!important}
+#plan .orow{flex-direction:column;align-items:center;gap:3px;padding:6px;min-width:96px;position:relative}
+#plan .otit{max-width:90px;font-size:11px}#plan .ocnt{display:none}
+#plan .oact{position:absolute;top:2px;right:2px;background:var(--surf);border-radius:6px}
+#plan .orow.over{border-top:1px solid transparent;border-left:2px solid var(--acc)}
+body.preview #plan{display:none}
+body.preview #left,body.preview #right{display:none}
+@media print{#rail,#plan{display:none!important}}
+#bar{flex-wrap:nowrap;overflow:hidden}#bar>*{flex:none}#bar .sp{flex:1 1 0;min-width:0}#crumb{flex:0 1 auto;min-width:0}
+@media (max-width:1750px){#bar .lbl{display:none}}
+#plan #outline .orow:hover .oact{display:flex}#plan #outline .orow.on:not(:hover) .oact{display:none}
